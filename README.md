@@ -1,22 +1,45 @@
 # AI Helpers CAI — Q&A tracker
 
-A Claude skill that logs the questions people ask the CAI helper bots in Slack, with the bot's answer and whether it worked, to a Google Sheet. Outcomes come from reactions and comments in each thread: a 👍 means Successful; a tag of the escalation person or a negative comment means Not successful; otherwise the outcome is Unknown.
+Claude skills that log the questions people ask the CAI helper bots in Slack, with the bot's answer and whether it worked, to a Google Sheet. Outcomes come from reactions and comments in each thread:
+
+- 👍 on the question or the answer: **Successful**
+- 👎, a tag of the escalation person about the answer, or a negative comment: **Not successful**
+- conflicting or no feedback: **Unknown**
+
+Each row records the reason in Notes. Repeated questions are grouped, and reviewers can override any outcome by hand.
 
 ## Layout
 
-- `skills/cai-bot-qa-tracker/SKILL.md`: the current skill. It is set up for the Brightspeed bot only, and matches the version saved to Toby's Claude account.
-- `skills/cai-helper-qa-tracker/SKILL.md`: the general version, in progress on branch `general-skill`. Each bot's settings come from the Config tab of its own `<Customer> Slack Agent Q&A Log` sheet. Not saved to any Claude account yet.
-- `docs/multi-bot-qa-tracking-plan.md`: the plan for a general version that any bot owner can set up, including the build plan, decisions made so far and lessons learned.
+- `skills/cai-helper-qa-tracker/SKILL.md`: **the general skill**, for any CAI helper bot. Each bot's settings come from the Config tab of its own `<Customer> Slack Agent Q&A Log` sheet. It has setup, scheduled, sanity-check and backfill modes.
+- `skills/cai-bot-qa-tracker/SKILL.md`: the original skill, for Brightspeed only. It still runs alongside the general skill as a baseline, and will be retired at switch-over (plan, Phase 4).
+- `docs/multi-bot-qa-tracking-plan.md`: the plan, decisions, test results, open questions and lessons learned. Start with its **Status** section.
 
-## Current state
+## Current state (8 December 2026)
 
-| Item | Where |
-|---|---|
-| Live skill | `cai-bot-qa-tracker`, saved to Toby's Claude account. This repo holds a copy. |
-| Scheduled task | `cai-bot-qa-tracker-run`: 14:00 every 2 days, in Toby's Claude desktop app |
-| Brightspeed test log | Google Sheet `1iKzDei87ablDnxZgQ0JIy-PAAhmZA4hYHwysMIvqcdc` (TEST sheet) |
-| Template for the general version | [Generic CAI Team Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/1vYL9K7rzclNLwARrfvRsXM41pyUOel04mG_PIe_mgYI/edit), in the `ai-helper-cai-testing-suite` Drive folder |
+| Item | General skill (new) | Original skill (to be retired) |
+|---|---|---|
+| Skill on Toby's Claude account | `cai-helper-qa-tracker` | `cai-bot-qa-tracker` |
+| Scheduled task | `cai-qa-log-brightspeed`, 14:30 every 2 days | `cai-bot-qa-tracker-run`, 14:00 every 2 days |
+| Brightspeed log | [Brightspeed Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM/edit), in the `ai-helper-cai-testing-suite` Drive folder | TEST sheet `1iKzDei87ablDnxZgQ0JIy-PAAhmZA4hYHwysMIvqcdc` |
 
-## Updating the skill
+- **Template:** [Generic CAI Team Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/1vYL9K7rzclNLwARrfvRsXM41pyUOel04mG_PIe_mgYI/edit), in the same Drive folder. Setup mode copies it for each bot. Don't edit it except to change the template on purpose.
+- **Bots on the general skill:** Brightspeed. A second pilot bot is still to be chosen.
 
-The repo copy doesn't update the live skill automatically. After changing `SKILL.md` here, save it to the Claude account again (ask Claude to save the skill from this file), and commit the change here in the same session.
+## Setting up a new bot
+
+In Claude (Cowork), ask: *"Use the cai-helper-qa-tracker skill to set up Q&A tracking for <Customer>"*. You need:
+
+- the Slack and Google Sheets connectors, signed in as yourself
+- membership of the bot's Slack channel
+- edit access to the `ai-helper-cai-testing-suite` folder
+
+Setup asks a few questions, then creates the sheet and the scheduled task. **Finish by opening the new task under Scheduled, clicking "Run now" once and choosing "always allow" for the Google Sheets writes.** Without that, unattended runs stop at the first write.
+
+## Updating a skill
+
+The repo copy doesn't update the live skill automatically. After changing a `SKILL.md` here:
+
+1. Save it to the Claude account again: ask Claude to save the skill from this file. The skill description must not contain `<…>`-style text.
+2. Commit the change here in the same session.
+
+A saved update goes live once its security scan finishes.

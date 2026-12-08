@@ -2,7 +2,23 @@
 
 A plan to extend the CAI Brightspeed Helper Q&A tracker to every CAI helper bot, so that each bot owner can set up and run logging for their own bot.
 
-## Where we are today
+## Status (8 December 2026)
+
+- **General skill `cai-helper-qa-tracker`:** built, saved to Toby's account; branch `general-skill` is being merged into `main`. Phases 1 and 2 of section 9 are done.
+- **Brightspeed on the general skill:**
+  - [Brightspeed Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM/edit), backfilled from 24 November.
+  - Its task `cai-qa-log-brightspeed` runs at 14:30 every 2 days. Toby ran it once by hand and approved the Sheets writes, and it completed cleanly.
+- **Running side by side:** the original skill `cai-bot-qa-tracker` (task at 14:00, TEST sheet) continues as a baseline until the Phase 4 switch-over.
+- **Open:**
+  - Do negative comments about follow-up answers count (section 9, Phase 2 "Still open")?
+  - Which value should the timeout setting have for each bot?
+  - Which bot is the second pilot?
+  - The points under section 9, "Points to decide".
+- **Next:** watch a few scheduled runs, compare both Brightspeed sheets, then switch over (Phase 4) and pilot a second bot (Phase 3).
+
+The sections below are the history of the plan, kept as written; section 9 has the detail of what was built and tested.
+
+## Where we were on 4 December (before the general skill)
 
 The skill `cai-bot-qa-tracker` is live for the Brightspeed bot (on a test sheet):
 
@@ -173,7 +189,7 @@ The list only points to the sheets; the details stay in each sheet's Config tab.
 
 ## 8. Pending skill changes (from the first week of scheduled runs)
 
-*Found while checking the scheduled runs on 7 December. Not made yet: build them into the general version.*
+*Found while checking the scheduled runs on 7 December. **Done (8 December):** all three are built into the general skill `cai-helper-qa-tracker` (catch-up window, started/completed/failed Run log rows, approval step at the end of setup). They are not in the original `cai-bot-qa-tracker`, which is being retired.*
 
 **What happened.** The run on 5 December was cut off when the computer went to sleep repeatedly, and it ended with "Request timed out". It wrote nothing and left no Run log row. The run on 7 December read Slack correctly but stopped at its first Sheets write, almost certainly because the write needed approval and nobody was there to give it. Because the next run's 3-day window started on 5 December, four threads from the evening of 4 December were missed until a manual sanity check added them.
 
@@ -274,7 +290,7 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - started / completed / failed rows in the Run log, with unfinished runs closed by the next run
   - the timeout setting
   - checks on Config and the sheet layout that leave a `failed` row in the Run log
-  Setup mode is a placeholder. The skill is not saved to the Claude account yet, so nothing live has changed.
+  At this step setup mode was a placeholder and the skill wasn't saved yet. Both followed later the same day (below).
 - **Phase 1, step 2 (8 December):** setup mode written, in nine steps:
   - S1: customer name spelled as in the questionnaire files, the channel, and a check that the owner can read it
   - S2: if a sheet already exists, switch to repair mode instead of creating a duplicate
@@ -285,7 +301,7 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - S7: create the scheduled task `cai-qa-log-<customer>` and record its ID in Config
   - S8: offer a backfill, with a thread count first
   - S9: ask the owner to "Run now" and approve the Sheets writes
-  Not tested yet.
+  Tested in Phase 2 (below).
 - **Phase 2 test, Brightspeed (8 December):**
   - **Setup:** the general skill (saved to Toby's account) was run by hand.
     - Created [Brightspeed Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM/edit) (ID `130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM`) in the testing-suite folder.
@@ -322,11 +338,22 @@ The "My bots" list and the "update all my bots" mode (section 7).
       - All other outcomes unchanged.
     - *Still open:* row 17's comment was about a **follow-up** answer in the thread, not the original answer. The skill's wording ("negative about the bot's answer") could be read as covering the original answer only. To be confirmed: do negative comments about follow-up answers count?
     - *Cost:* the backfill took about 280k tokens for 21 threads. Long answers dominate, because they're passed into the sheet through the tool calls.
+- **First scheduled run of the general skill (8 December, 10:12, started by Toby with "Run now"):**
+  - It completed with Status `completed`.
+  - The window (6–8 December) came out right from the catch-up rule.
+  - It scanned 11 threads (3 already logged, plus 8 Unknown rows re-checked) and changed nothing.
+  - The Run log row was written as text, with two-digit hours.
+  - Toby approved the Sheets writes for the task.
+  - *Minor:* the Notes list "rows 2, 6, 9, 10, 13, 14, 18, 19" as the re-checked Unknown rows, but rows 6 and 19 aren't Unknown (the Unknown rows are 2, 7, 9, 10, 13, 14, 17 and 18). The row numbers in the Notes look off; nothing in the Log was written. Check this on the next runs.
+- **Clean-up (8 December):**
+  - The old working folder `logging-skill` was deleted; everything in it is in this repo.
+  - `general-skill` pushed; Toby is merging it into `main`.
 - **Note for the Phase 2 test:** running setup for Brightspeed creates a second scheduled task (`cai-qa-log-brightspeed`) next to the existing `cai-bot-qa-tracker-run`. Both read the same channel but write to different sheets, so running them side by side for a few days is a useful comparison. Retire the old task at the Phase 4 switch-over.
 
 ### Points to decide
 
-- **Timeouts:** the questionnaires' dashboard counts "Timed Out" as a fail, but the Q&A log treats a timeout before the answer as Unknown. Should the two be consistent?
+- **Follow-up comments:** do negative comments about follow-up answers (not the original answer) count? See row 17 under Phase 2.
+- **Timeouts:** the questionnaires' dashboard counts "Timed Out" as a fail, but the Q&A log treats a timeout before the answer as Unknown. Should the two be consistent? The value is a per-bot Config setting (Brightspeed: Unknown); Toby is checking which value to use.
 - **Links to the questionnaire:** should test-suite rows (tags like `Q1A1`) link to the matching question in that customer's questionnaire, so manual test results and the bot log can be compared?
 - **Other reactions:** should other reactions count, such as ✅ / ❌?
 - **Pilot:** which customer bot to use for Phase 3.
