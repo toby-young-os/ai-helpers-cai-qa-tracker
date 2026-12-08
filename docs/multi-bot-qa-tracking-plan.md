@@ -346,6 +346,9 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - Toby approved the Sheets writes for the task.
   - *Minor:* the Notes list "rows 2, 6, 9, 10, 13, 14, 18, 19" as the re-checked Unknown rows, but rows 6 and 19 aren't Unknown (the Unknown rows are 2, 7, 9, 10, 13, 14, 17 and 18). The row numbers in the Notes look off; nothing in the Log was written. Check this on the next runs.
 - **Formatting incident (8 December):** the backfill and the first runs appended rows with `append_values`. That copied the header's dark-blue, bold format into all 21 Log rows and the Run log rows, and pushed the colour rules down to row 23 (Log) and row 5 (Run log). Repaired by hand: body formatting, dropdowns and colour rules restored to match the template, with the override's bold "Manual override" kept. The skill was changed to never append (see section 10). The template was not affected.
+- **Override handling (8 December):**
+  - Every run, including scheduled ones, now records new manual overrides straight away: it adds the bold "Manual override" note to any row where Outcome ≠ Rule outcome and the Notes don't say so yet, without reading Slack.
+  - When a later re-check makes the rules agree with an override, the note becomes plain "Earlier manual override; rules now agree.".
 - **Clean-up (8 December):**
   - The old working folder `logging-skill` was deleted; everything in it is in this repo.
   - `general-skill` pushed; Toby is merging it into `main`.

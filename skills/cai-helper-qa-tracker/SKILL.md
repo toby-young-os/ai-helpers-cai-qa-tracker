@@ -26,7 +26,7 @@ Work out the mode and the bot from the request. Default to **scheduled** when no
 
 | Mode | Trigger | Window of threads to scan | What it writes |
 |---|---|---|---|
-| scheduled | a scheduled task, or "update the <Customer> Q&A log" | catch-up window (Step 2) | adds new threads; re-checks every row whose Outcome is `Unknown` (and not manually overridden) and whose Date is within the Unknown re-check period; updates rows whose outcome changed |
+| scheduled | a scheduled task, or "update the <Customer> Q&A log" | catch-up window (Step 2) | adds new threads; re-checks every row whose Outcome is `Unknown` (and not manually overridden) and whose Date is within the Unknown re-check period; updates rows whose outcome changed; records any new manual overrides in Notes (Step 3) |
 | sanity check | "sanity check the <Customer> log for the last X days" | today and the X−1 days before | adds any missing threads; re-classifies **every** thread in the window and updates rows whose Question, Answer, Outcome, Question group or Attempt is out of date, never changing a manually overridden Outcome; reports each change and lists overridden rows |
 | backfill | "backfill the <Customer> log from YYYY-MM-DD" or "…last N days" | from the start date to today | same as sanity check. Before starting, read the channel once and report roughly how many bot threads the window holds; if it is more than about 40, say so and confirm before reading them all |
 | setup | "set up Q&A tracking for <Customer> / #channel", or "repair the <Customer> Q&A log" | — | creates (or repairs) the bot's sheet from the template, fills in Config and creates the scheduled task. See **Setup mode** below; Steps 0–9 don't apply. |
@@ -177,6 +177,13 @@ Build a map of Thread ID → row number (row 2 is the first data row). Thread ID
 - Don't re-check it in scheduled mode just because J is Unknown; only sanity check and backfill revisit it.
 A row with J empty counts as not overridden.
 
+**Record new overrides on every run (all modes, including scheduled).** From the Step 3 read, find rows where J is filled, D ≠ J, and Notes don't yet start with `Manual override`. These are overrides a reviewer made since the last run. For each one, without reading Slack:
+- Write its Notes cell (rich text, Step 7) as `Manual override: set to <D> by a reviewer (rules give <J>).`, followed by the existing Notes text.
+- Write its Last checked cell.
+- Count it in Rows updated, and list it in the Run log Notes (`New override recorded: row <n> (<J> → <D>).`).
+
+**When the rules come to agree with an override.** If a re-check (sanity check or backfill) gives a Rule outcome equal to the reviewer's Outcome, write J = D. The row is then no longer overridden. Rewrite its Notes as **plain text** (no bold): drop the `Manual override: …` sentence, start with `Earlier manual override; rules now agree.`, then the new outcome reason and the other parts (Step 6 order).
+
 ## Step 4: Find and read the bot's threads
 
 1. Convert the window start to a Unix timestamp at 00:00 in `<tz>`.
@@ -281,14 +288,14 @@ Keep each part to one short sentence and quotes under about 120 characters.
 - **Changed rows (overridden):** write every column except D. Re-read `'Log'!D<row>` just before writing and leave it as it is.
 - **Bold "Manual override":** a plain value write clears bold text, so write an overridden row's Notes cell with `update_spreadsheet`:
   `{"updateCells": {"start": {"sheetId": 0, "rowIndex": <row-1>, "columnIndex": 4}, "rows": [{"values": [{"userEnteredValue": {"stringValue": "Manual override: …"}, "textFormatRuns": [{"startIndex": 0, "format": {"bold": true}}, {"startIndex": 15, "format": {"bold": false}}]}]}], "fields": "userEnteredValue,textFormatRuns"}}`
-  and write that row's other columns on ranges that skip D and E (`'Log'!A<row>:C<row>` and `'Log'!F<row>:L<row>`). If a reviewer removes an override (D set back to equal J), rewrite Notes as plain text without the "Manual override" sentence.
+  and write that row's other columns on ranges that skip D and E (`'Log'!A<row>:C<row>` and `'Log'!F<row>:L<row>`). If a reviewer removes an override (D set back to equal J), rewrite Notes as plain text without the "Manual override" sentence. If the rules come to agree with an override, follow "When the rules come to agree with an override" in Step 3.
 - **Write only the cells you mean to change.** When only some cells of an existing row change (an "Asked again" note, Last checked), write just those cells, e.g. `'Log'!E<row>`. Never write a partial row into a range starting at column A. Before every `update_values`, check that the range's first column matches the first value and that there's one value per column.
 - Rows checked but unchanged: updating Last checked (col I) is optional.
 - Never delete rows. If a logged thread no longer exists in Slack, leave the row and mention it in the Run log Notes.
 
 ## Step 8: Complete the Run log entry
 
-Write this run's row (from Step 2), cells B and E–H only: Status `completed`, Threads scanned, Rows added, Rows updated, and Notes (catch-up, skipped or deleted threads, overrides kept, new repeats, cells restored, anything odd).
+Write this run's row (from Step 2), cells B and E–H only: Status `completed`, Threads scanned, Rows added, Rows updated, and Notes (catch-up, skipped or deleted threads, overrides kept, new overrides recorded, overrides the rules now agree with, new repeats, cells restored, anything odd).
 
 If the run can't finish (a connector keeps failing, Config is invalid after the row was started, the sheet layout is wrong), set Status `failed` with the reason in Notes before stopping. If the run stops without being able to write at all, the next run marks the row `failed` (Step 2.3).
 
