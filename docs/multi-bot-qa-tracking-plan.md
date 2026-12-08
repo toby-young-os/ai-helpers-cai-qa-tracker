@@ -2,7 +2,23 @@
 
 A plan to extend the CAI Brightspeed Helper Q&A tracker to every CAI helper bot, so that each bot owner can set up and run logging for their own bot.
 
-## Where we are today
+## Status (8 December 2026)
+
+- **General skill `cai-helper-qa-tracker`:** built, saved to Toby's account; branch `general-skill` is being merged into `main`. Phases 1 and 2 of section 9 are done.
+- **Brightspeed on the general skill:**
+  - [Brightspeed Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM/edit), backfilled from 24 November.
+  - Its task `cai-qa-log-brightspeed` runs at 14:30 every 2 days. Toby ran it once by hand and approved the Sheets writes, and it completed cleanly.
+- **Running side by side:** the original skill `cai-bot-qa-tracker` (task at 14:00, TEST sheet) continues as a baseline until the Phase 4 switch-over.
+- **Open:**
+  - Do negative comments about follow-up answers count (section 9, Phase 2 "Still open")?
+  - Which value should the timeout setting have for each bot?
+  - Which bot is the second pilot?
+  - The points under section 9, "Points to decide".
+- **Next:** watch a few scheduled runs, compare both Brightspeed sheets, then switch over (Phase 4) and pilot a second bot (Phase 3).
+
+The sections below are the history of the plan, kept as written; section 9 has the detail of what was built and tested.
+
+## Where we were on 4 December (before the general skill)
 
 The skill `cai-bot-qa-tracker` is live for the Brightspeed bot (on a test sheet):
 
@@ -173,7 +189,7 @@ The list only points to the sheets; the details stay in each sheet's Config tab.
 
 ## 8. Pending skill changes (from the first week of scheduled runs)
 
-*Found while checking the scheduled runs on 7 December. Not made yet: build them into the general version.*
+*Found while checking the scheduled runs on 7 December. **Done (8 December):** all three are built into the general skill `cai-helper-qa-tracker` (catch-up window, started/completed/failed Run log rows, approval step at the end of setup). They are not in the original `cai-bot-qa-tracker`, which is being retired.*
 
 **What happened.** The run on 5 December was cut off when the computer went to sleep repeatedly, and it ended with "Request timed out". It wrote nothing and left no Run log row. The run on 7 December read Slack correctly but stopped at its first Sheets write, almost certainly because the write needed approval and nobody was there to give it. Because the next run's 3-day window started on 5 December, four threads from the evening of 4 December were missed until a manual sanity check added them.
 
@@ -263,12 +279,102 @@ The "My bots" list and the "update all my bots" mode (section 7).
 
 - **Brightspeed** is the first bot on the general skill.
 - **The second pilot bot** will be chosen later; Toby is checking which one is suitable.
-- **Timeouts:** Toby is checking which rule to use (see below).
+- **Timeouts are a Config setting**, so the rule doesn't have to be fixed in the skill. The template's Config tab has a row *Timeout before answer counts as*, with a dropdown of `Unknown` (the default, matching the Brightspeed skill) or `Not successful` (matching how the test questionnaires treat "Timed Out"). Timeouts during later follow-up requests never change the outcome. Toby will confirm which value each bot should use.
 - **The template** is created through the connector (done).
+
+### Progress
+
+- **Phase 1, step 1 (8 December):** the general skill is drafted at `skills/cai-helper-qa-tracker/SKILL.md` on branch `general-skill`. It reads every bot-specific setting from Config, and includes:
+  - the 👎 rule
+  - the catch-up scan window
+  - started / completed / failed rows in the Run log, with unfinished runs closed by the next run
+  - the timeout setting
+  - checks on Config and the sheet layout that leave a `failed` row in the Run log
+  At this step setup mode was a placeholder and the skill wasn't saved yet. Both followed later the same day (below).
+- **Phase 1, step 2 (8 December):** setup mode written, in nine steps:
+  - S1: customer name spelled as in the questionnaire files, the channel, and a check that the owner can read it
+  - S2: if a sheet already exists, switch to repair mode instead of creating a duplicate
+  - S3: find the bot and the escalation people, and confirm the time zone and timeout setting
+  - S4: copy the template into the folder, checking where the copy landed
+  - S5: fill in Config cell by cell and read it back
+  - S6: check the tabs, headers and colour rules
+  - S7: create the scheduled task `cai-qa-log-<customer>` and record its ID in Config
+  - S8: offer a backfill, with a thread count first
+  - S9: ask the owner to "Run now" and approve the Sheets writes
+  Tested in Phase 2 (below).
+- **Phase 2 test, Brightspeed (8 December):**
+  - **Setup:** the general skill (saved to Toby's account) was run by hand.
+    - Created [Brightspeed Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM/edit) (ID `130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM`) in the testing-suite folder.
+    - Config filled in: kyle.cornetta as escalation person, timeout counted as Unknown.
+    - Scheduled task `cai-qa-log-brightspeed` created at 14:30 every two days.
+  - **Backfill** from 24 November, run by a separate agent working only from the skill file: 21 threads, 21 rows.
+  - **Regression result:** outcomes, Thread IDs, question groups and attempts **match the TEST sheet on all 21 rows**. The only difference was the manual override on row 3, which was copied across by hand.
+  - **Fixes found by the test:**
+    - *Clear fixes:*
+      1. Write dates and times as text with a leading `'`. Sheets turned them into date values and dropped the leading zero from hours.
+      2. Allow the window to go into the first Run log append when it's already known.
+      3. Spot deleted parents: they're posted by Slackbot without the bot mention, so look for the bot's `eyes` reaction or reply. Say whether skipped threads count as scanned.
+      4. Put `[files: …]` after the truncation marker and inside the length cap.
+      5. Say whether the `Q15A1:` tag stays in the Question, and match it inside `*…*` bold.
+      6. Repeat-note wording for attempt 1 should include the date and asker, plus an order for the parts of Notes.
+      7. Number new G groups in date order within a batch.
+      8. Last checked = the run's start time.
+      9. Re-read only the needed Log columns in Step 9, and write in batches to keep token use down.
+      10. Name the answer message more precisely: the main answer, not a trailing note or a SQL-links message, and handle answers split across messages posted in the same second.
+      11. Tighten the Slack-to-plain-text rules: inline code, bullets, footnote `*`, code-block tables, underscores in identifiers.
+      12. Setup S2: compare titles exactly. Drive's "title contains" also returned the Brightspeed questionnaire.
+    - *Need a decision from Toby:*
+      - A. Should an escalation tag that is about process (e.g. asking kyle to check knowledge uploads, or for file access) count as Not successful? Today it does (rows 6 and 10).
+      - B. Should a 👍 on the question or on a progress message count, or only one on the answer? Must it come from the asker? (Row 12 is Successful only from Toby's 👍 on the question and the SQL file.)
+      - C. Where is the line between a neutral question and a correction ("can you tell me why my numbers aren't matching yours?")?
+    - *Decisions (8 December):*
+      - A. Process escalation tags don't count; only tags about the answer do.
+      - B. 👍 / 👎 count on the question and on the main answer, not on progress messages, files or follow-up answers.
+      - C. "Why don't my numbers match yours?" counts as negative.
+      All 12 fixes and these three decisions are in the skill (commit `9909fdb`, saved to the account).
+    - *Re-check of the new Brightspeed log under these rules:*
+      - Row 10 (G7) Not successful → Unknown (the tag was about process).
+      - Row 17 (G11) Successful → Unknown (👍 on the answer, plus Melissa's "numbers aren't matching" comment).
+      - All other outcomes unchanged.
+    - *Still open:* row 17's comment was about a **follow-up** answer in the thread, not the original answer. The skill's wording ("negative about the bot's answer") could be read as covering the original answer only. To be confirmed: do negative comments about follow-up answers count?
+    - *Cost:* the backfill took about 280k tokens for 21 threads. Long answers dominate, because they're passed into the sheet through the tool calls.
+- **First scheduled run of the general skill (8 December, 10:12, started by Toby with "Run now"):**
+  - It completed with Status `completed`.
+  - The window (6–8 December) came out right from the catch-up rule.
+  - It scanned 11 threads (3 already logged, plus 8 Unknown rows re-checked) and changed nothing.
+  - The Run log row was written as text, with two-digit hours.
+  - Toby approved the Sheets writes for the task.
+  - *Minor:* the Notes list "rows 2, 6, 9, 10, 13, 14, 18, 19" as the re-checked Unknown rows, but rows 6 and 19 aren't Unknown (the Unknown rows are 2, 7, 9, 10, 13, 14, 17 and 18). The row numbers in the Notes look off; nothing in the Log was written. Check this on the next runs.
+- **Formatting incident (8 December):** the backfill and the first runs appended rows with `append_values`. That copied the header's dark-blue, bold format into all 21 Log rows and the Run log rows, and pushed the colour rules down to row 23 (Log) and row 5 (Run log). Repaired by hand: body formatting, dropdowns and colour rules restored to match the template, with the override's bold "Manual override" kept. The skill was changed to never append (see section 10). The template was not affected.
+- **Override handling (8 December):**
+  - Every run, including scheduled ones, now records new manual overrides straight away: it adds the bold "Manual override" note to any row where Outcome ≠ Rule outcome and the Notes don't say so yet, without reading Slack.
+  - When a later re-check makes the rules agree with an override, the note becomes plain "Earlier manual override; rules now agree.".
+- **Sharing and protection (8 December):**
+  - The Brightspeed log is shared with Melissa, Emily and Julia as editors. Kyle, Jacky, Phillip and Teodora already had edit access through the folder.
+  - Protected ranges are added to the Brightspeed log and the template: Config locked to Toby, Log warning-only except column D (Outcome), Run log warning-only.
+  - Copies made by setup keep these protections. The person who runs setup owns their copy, so they can still edit Config, and Toby stays on Config's allowed list as maintainer.
+  - The skill doesn't check protections in setup S6 yet; worth adding when the skill is next updated.
+- **Next bots: TDS and Astound (agreed 8 December; to set up after a clean Brightspeed run on 9 December):**
+  - **Owner:** Teodora Filip, recorded as Bot owner in each Config.
+  - **Runs:** on **Teodora's** machine (corrected 8 December). Toby creates the sheets (setup up to S6, no task), shares them with her, adds her to the Config protection and gives her the skill. Teodora then runs "repair" for each bot, which creates the scheduled task on her machine, and approves it with "Run now". See `docs/owner-handover.md`.
+  - **Escalation person:** Jacky Cheng (`jacky.cheng`, Slack ID `UMR6YBT52`) for both.
+  - **Timeout before answer counts as:** Unknown.
+  - **Backfill:** none. Logging starts with the first scheduled run.
+  - **Channels:**
+    - TDS: `#cai-helper-tds`, `C0C4XQ9M5BP`
+    - Astound: `#cai-helper-astound`, `C0C52Q8UXS6`
+    Check the bot user IDs during setup.
+  - **Suggested run times** (on Teodora's machine, her choice): TDS 13:00, Astound 13:30, every 2 days.
+  - **Sheets:** `TDS Slack Agent Q&A Log` and `Astound Slack Agent Q&A Log`, spelled as in the questionnaire names. After setup, share them with Teodora, and Jacky if wanted, and check the protections came across from the template.
+- **Clean-up (8 December):**
+  - The old working folder `logging-skill` was deleted; everything in it is in this repo.
+  - `general-skill` pushed; Toby is merging it into `main`.
+- **Note for the Phase 2 test:** running setup for Brightspeed creates a second scheduled task (`cai-qa-log-brightspeed`) next to the existing `cai-bot-qa-tracker-run`. Both read the same channel but write to different sheets, so running them side by side for a few days is a useful comparison. Retire the old task at the Phase 4 switch-over.
 
 ### Points to decide
 
-- **Timeouts:** the questionnaires' dashboard counts "Timed Out" as a fail, but the Q&A log treats a timeout before the answer as Unknown. Should the two be consistent?
+- **Follow-up comments:** do negative comments about follow-up answers (not the original answer) count? See row 17 under Phase 2.
+- **Timeouts:** the questionnaires' dashboard counts "Timed Out" as a fail, but the Q&A log treats a timeout before the answer as Unknown. Should the two be consistent? The value is a per-bot Config setting (Brightspeed: Unknown); Toby is checking which value to use.
 - **Links to the questionnaire:** should test-suite rows (tags like `Q1A1`) link to the matching question in that customer's questionnaire, so manual test results and the bot log can be compared?
 - **Other reactions:** should other reactions count, such as ✅ / ❌?
 - **Pilot:** which customer bot to use for Phase 3.
@@ -282,3 +388,4 @@ The "My bots" list and the "update all my bots" mode (section 7).
 - Formatting rules: Sheets applies only the first matching rule, so an override style with no fill blocked the colour rules. Override marking now lives in Notes, not in the Outcome colour.
 - Backfilling test-suite channels is large: about 140 threads in two weeks for Brightspeed. Estimate the size before starting.
 - Confirm each rule with the bot owner before relying on it. Timeouts, conflicting signals and duplicates each needed a decision.
+- **Never append rows to a sheet that starts empty** (found 8 December on the new Brightspeed log). `append_values` inserts rows under the last filled row and copies its formatting, so the first rows on an empty sheet copy the dark-blue, bold header. It also shifts the colour rules below the data. The general skill now writes new rows into the existing empty rows with `update_values` at an exact range, and its Step 9 checks that the colour rules start at row 2 and new rows aren't bold. The Brightspeed log was repaired by hand the same day.
