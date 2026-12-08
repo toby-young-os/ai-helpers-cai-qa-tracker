@@ -311,6 +311,16 @@ The "My bots" list and the "update all my bots" mode (section 7).
       - A. Should an escalation tag that is about process (e.g. asking kyle to check knowledge uploads, or for file access) count as Not successful? Today it does (rows 6 and 10).
       - B. Should a 👍 on the question or on a progress message count, or only one on the answer? Must it come from the asker? (Row 12 is Successful only from Toby's 👍 on the question and the SQL file.)
       - C. Where is the line between a neutral question and a correction ("can you tell me why my numbers aren't matching yours?")?
+    - *Decisions (8 December):*
+      - A. Process escalation tags don't count; only tags about the answer do.
+      - B. 👍 / 👎 count on the question and on the main answer, not on progress messages, files or follow-up answers.
+      - C. "Why don't my numbers match yours?" counts as negative.
+      All 12 fixes and these three decisions are in the skill (commit `9909fdb`, saved to the account).
+    - *Re-check of the new Brightspeed log under these rules:*
+      - Row 10 (G7) Not successful → Unknown (the tag was about process).
+      - Row 17 (G11) Successful → Unknown (👍 on the answer, plus Melissa's "numbers aren't matching" comment).
+      - All other outcomes unchanged.
+    - *Still open:* row 17's comment was about a **follow-up** answer in the thread, not the original answer. The skill's wording ("negative about the bot's answer") could be read as covering the original answer only. To be confirmed: do negative comments about follow-up answers count?
     - *Cost:* the backfill took about 280k tokens for 21 threads. Long answers dominate, because they're passed into the sheet through the tool calls.
 - **Note for the Phase 2 test:** running setup for Brightspeed creates a second scheduled task (`cai-qa-log-brightspeed`) next to the existing `cai-bot-qa-tracker-run`. Both read the same channel but write to different sheets, so running them side by side for a few days is a useful comparison. Retire the old task at the Phase 4 switch-over.
 
