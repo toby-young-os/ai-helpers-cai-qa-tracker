@@ -1,0 +1,284 @@
+# Q&A tracking for all CAI helper bots
+
+A plan to extend the CAI Brightspeed Helper Q&A tracker to every CAI helper bot, so that each bot owner can set up and run logging for their own bot.
+
+## Where we are today
+
+The skill `cai-bot-qa-tracker` is live for the Brightspeed bot (on a test sheet):
+
+- **Every two days**, a scheduled task logs each new request made to the bot in `#cai-helper-brightspeed` (last 3 days) to a Google Sheet: date, question, answer and outcome.
+- **Outcome rules:**
+  - a 👍 from a person means Successful
+  - a negative comment, or a tag of the escalation person (kyle.cornetta), means Not successful
+  - both signals, or neither, means Unknown, with the reason in Notes
+  - a bot timeout is always Unknown, and Notes say what the feedback suggests
+- **Manual overrides:** a reviewer can change the Outcome by hand. The skill keeps their value, records what the rules gave in a "Rule outcome" column, and marks the row with a bold "Manual override" at the start of Notes.
+- **Repeated questions:** each thread stays as its own row, and repeats share a Question group (from the test tag, e.g. `Q15`, or by near-identical text, e.g. `G4`) with an Attempt number. This shows whether the bot answers the same question consistently.
+- **Modes:** scheduled (the default), sanity check over the last X days, and backfill from a date.
+- **Safeguards:** it writes only the cells that change, and after each run it checks that earlier rows were not altered by mistake.
+
+Everything specific to Brightspeed is currently written into the skill itself: the channel, the bot's Slack ID, the escalation person, the sheet ID and the time zone. That is the one thing that stops other bot owners from using it as it is.
+
+## The idea in one paragraph
+
+Turn the skill into **one shared, general skill** and move each bot's details into a **Config tab inside that bot's own log sheet**. Add a **setup mode**, so a bot owner can say "set up Q&A tracking for my bot" and the skill builds their sheet, fills in the Config tab and creates their scheduled task. There is then one copy of the rules for everyone, and owners manage their own bot's details by editing a cell in their own sheet.
+
+## 1. Move the bot-specific details into a Config tab
+
+Each bot's log sheet gets a third tab, `Config`, next to `Log` and `Run log`. The skill reads it at the start of every run, and the run stops if a required value is missing.
+
+| Setting | Example (Brightspeed) | Required | Notes |
+|---|---|---|---|
+| Bot name | CAI Brightspeed Helper | yes | Used in summaries |
+| Slack channel name | `#cai-helper-brightspeed` | yes | For people to read |
+| Slack channel ID | `C0C4WNNR44T` | yes | What the skill uses |
+| Bot user ID | `U0C54DM6YDP` | yes | The bot's own messages and reactions are ignored |
+| Escalation user(s) | kyle.cornetta (`U02T5TTJ3`) | yes | A tag of any of them means Not successful. Several are allowed, comma-separated |
+| Bot owner | Toby Young | yes | Who to contact about this log |
+| Time zone | Europe/Paris | yes | For the Date column and the scan window |
+| Scan window (days) | 3 | no, default 3 | Days covered by each scheduled run |
+| Unknown re-check (days) | 30 | no, default 30 | How far back Unknown rows are re-checked |
+| Answer length cap | 1500 | no, default 1500 | Characters kept in the Answer column |
+| Test tag pattern | `Q<n>A<n>` | no | Used to group test-suite repeats |
+| Timeout message text | "The agent run timed out" | no | In case a bot platform words it differently |
+| Workspace URL | `https://comlinkdata.slack.com` | yes | For thread links |
+
+**Why the sheet and not the skill or the scheduled task:**
+
+- The owner can see and change the settings without editing a skill or a task.
+- The settings travel with the sheet, so moving to a new sheet just means copying the tab.
+- The scheduled task only needs the sheet's link. Everything else comes from Config, so tasks stay short and identical across bots.
+
+The skill itself keeps only rules that are the same for every bot: outcome classification, overrides, grouping, timeouts, the write safeguards, formatting and verification.
+
+## 2. Add a setup mode
+
+A new mode, triggered by something like *"Set up Q&A tracking for #cai-helper-cableone"*. Steps:
+
+1. **Find the channel and the bot.** Search Slack for the channel, read recent messages and identify the bot's user ID from the account that replies to tagged requests. Confirm both with the owner.
+2. **Agree the escalation person(s).** Ask the owner who should be tagged when an answer is wrong, then look up their Slack IDs.
+3. **Create the log sheet** in the owner's Google Drive, named for example `CAI Helper <Bot> – Q&A Log`, with:
+   - `Log` tab: columns A–L (Date, Question, Answer, Outcome, Notes, Asked by, Thread link, Thread ID, Last checked, Rule outcome, Question group, Attempt), the header style, frozen header row, column widths, the Outcome dropdown and the three colour rules (green, red, yellow)
+   - `Run log` tab with its headers
+   - `Config` tab filled in from steps 1 and 2
+4. **Create the scheduled task** for every two days, at a morning time outside 15:00–18:00, with a short prompt: *"Run the cai-bot-qa-tracker skill in scheduled mode for the sheet <link>."*
+5. **Offer a backfill.** Suggest a start date and say roughly how many threads it covers first, because test-suite channels can hold over 100 threads in two weeks.
+6. **Check it works.** Do one short scheduled run, check the sheet, and tell the owner what to look for.
+
+Setup must also work when the sheet already exists, for example to repair missing formatting or fill in a Config tab that is only partly complete.
+
+## 3. Share the skill with the team
+
+**How to share it** (check with the Claude admin which options are turned on for the organisation):
+
+- **Plugin:** package the skill, optionally with a setup command, as a plugin in an internal marketplace. Owners install it once and get updates automatically.
+- **Skill sharing:** share the skill directly with each owner, or with the team.
+
+Either way, changes to the rules are made once and reach every bot.
+
+**What each bot owner needs:**
+
+| Requirement | Why |
+|---|---|
+| Claude desktop app with Cowork | To run the skill and the scheduled task |
+| Slack connector, signed in as themselves | To read their bot's channel |
+| Membership of their bot's channel | Most CAI helper channels are private |
+| Google Sheets connector (and Drive for setup) | To create and update the log sheet |
+| App open when the task is due | Scheduled tasks run while the app is open. A missed run happens the next time the app opens, and the 3-day window covers a missed day |
+
+**Who owns what:**
+
+| Who | Responsible for |
+|---|---|
+| Skill maintainer (initially Toby) | The shared rules, releasing updates, helping owners with setup |
+| Each bot owner | Their Config tab, their scheduled task, reviewing their sheet and setting overrides |
+| Bot users and testers | Giving feedback in threads: 👍 when an answer is right, tag the escalation person when it isn't |
+
+## 4. Optional: a combined view across bots
+
+Every sheet has the same layout, so a combined view is straightforward:
+
+- **Summary sheet:** one row per bot, pulling each bot's `Log` tab in with `IMPORTRANGE`, and showing for the last 7 and 30 days:
+  - requests, and Successful / Not successful / Unknown counts and rates
+  - share of requests with no feedback, which shows where testers need prompting
+  - consistency: question groups where attempts disagree (one Successful and one Not successful)
+  - regressions: groups whose latest attempt is worse than an earlier one (the Brightspeed churn question is a real example)
+- **Or a weekly summary task** that reads every bot's sheet and posts a short digest to a team channel or a doc.
+
+`IMPORTRANGE` needs a one-off "Allow access" click in each source sheet. A weekly task avoids that, but uses more tokens.
+
+## 5. Rollout plan
+
+| Step | What | When |
+|---|---|---|
+| 1 | Let the Brightspeed tracker run on the test sheet for about a week, then review: classification errors, grouping mistakes, missed threads, anything odd in the Run log | Week 1 |
+| 2 | Fold any rule changes from step 1 into the skill | End of week 1 |
+| 3 | Make the skill general: remove the Brightspeed details, add the Config tab, add setup mode | Week 2 |
+| 4 | Move Brightspeed to the real log sheet using setup mode, which tests setup on a known bot | Week 2 |
+| 5 | Pilot with one more bot owner, with them running setup themselves | Week 2–3 |
+| 6 | Package as a plugin or share the skill, and write a one-page "how to set up your bot" guide | Week 3 |
+| 7 | Roll out to the other bot owners, then build the combined view if wanted | Week 3+ |
+
+## 6. Questions to settle first
+
+- **Feedback rules:** are the outcome rules the same for every bot? Do some teams use a different escalation route, or other signals such as ✅ / ❌ reactions?
+- **Sheet ownership:** should the sheets live in each owner's Drive or in a shared team drive? A shared drive is better if owners change.
+- **Where testers comment:** do all bots' testers give feedback in the bot's channel threads, or do some use DMs or other channels? DM threads aren't covered by this design.
+- **Test tags:** do other bots' test suites use the same `Q<n>A<n>` tags? If not, the tag pattern in Config handles it.
+- **Data sensitivity:** the sheet copies questions and answers out of Slack. Should some bots, such as client-facing ones, keep only the question and a link rather than the answer text?
+- **Who sees the combined view:** owners only, or wider (e.g. Phillip and leadership)?
+- **Running when the app is closed:** if runs are often missed because an owner's app is closed, consider running the tasks in the cloud or from one shared machine.
+
+## 7. Note for later: owners with several bots
+
+*Not decided yet. Recorded here to think about before the general version is built.*
+
+Some people, including Toby, will own several bots, each with its own Slack channel, escalation person and Google Sheet. One skill can cover this without changes to the per-bot design above. Each bot's details stay in its own sheet's Config tab, and each owner adds a short list of the bots they look after.
+
+**"My bots" list for each owner.** A small Google Sheet, or one tab in a shared team sheet, with one row per bot:
+
+| Bot | Log sheet | Active |
+|---|---|---|
+| CAI Brightspeed Helper | link | Yes |
+| CAI Cable One Helper | link | Yes |
+| CAI ... Helper | link | No (paused) |
+
+The list only points to the sheets; the details stay in each sheet's Config tab. Adding a bot is one row, and pausing one is a single cell.
+
+**One scheduled task per owner, not per bot.** The owner's task says "Update all my bots". The skill works through every active row in turn and runs the normal scheduled update for each bot, reading that bot's Config tab.
+
+- **Failures stay contained.** If one bot's channel or sheet fails, the skill logs it and moves on to the next bot.
+- **One summary per run.** For example: "Brightspeed: 3 new, 1 Not successful. Cable One: 0 new. Fiber X: Slack access error."
+- **Each sheet keeps its own Run log,** so every bot's history stays separate.
+
+**Running it by hand.**
+
+- "Update all my bots" runs every active bot.
+- "Update the Cable One bot" or "Sanity check Brightspeed for the last 7 days" runs just that one.
+- "Set up Q&A tracking for #cai-helper-x" creates the sheet with its Config tab (section 2) and adds the bot to the owner's list.
+
+**Things to keep in mind.**
+
+- **Runs take longer.** Time and tokens grow with the number of bots and how busy their channels are. A few bots every two days is fine; a test-suite channel with dozens of threads a day adds up.
+- **Channel access.** The owner's Slack account must be a member of every bot channel on their list, because the task reads Slack as them.
+- **Shared bots.** If two people own the same bot, only one of them should list it as active, so it isn't updated twice. The combined view (section 4) could also show the owner of each bot.
+
+**Open questions.**
+
+- One "My bots" list per owner, or one shared team list with an Owner column that each owner's task filters on? A shared list makes the combined view easier and avoids two owners listing the same bot.
+- Should a very busy bot get its own scheduled task, so it doesn't slow down the owner's other bots?
+- Should "Active" stop only the scheduled runs, or manual runs too?
+
+**Where it fits in the rollout.** Building the "My bots" list and the "update all my bots" mode would be a new step between steps 3 and 4 of section 5. Moving Brightspeed onto the general version would then also test it with a list of one bot.
+
+## 8. Pending skill changes (from the first week of scheduled runs)
+
+*Found while checking the scheduled runs on 7 December. Not made yet: build them into the general version.*
+
+**What happened.** The run on 5 December was cut off when the computer went to sleep repeatedly, and it ended with "Request timed out". It wrote nothing and left no Run log row. The run on 7 December read Slack correctly but stopped at its first Sheets write, almost certainly because the write needed approval and nobody was there to give it. Because the next run's 3-day window started on 5 December, four threads from the evening of 4 December were missed until a manual sanity check added them.
+
+**Changes to make:**
+
+1. **Catch up after a failed run.** In scheduled mode, start the scan window at the date of the last successful Run log row (minus one day of overlap), not a fixed 3 days back. Keep 3 days as the minimum. Then one failed or skipped run can't leave a gap.
+2. **Make failures visible.** At the start of every run, add a Run log row with status "started". At the end, complete it with the counts and set the status to "completed", or "failed" and the reason if something went wrong. A row that stays "started" shows a run that stopped partway. The next run should spot it, say so in its summary and widen its window to cover the gap (change 1).
+3. **Approve the Sheets writes in advance.** Unattended runs can't approve the Google Sheets writes themselves. Setup mode (section 2) should end by asking the owner to open the scheduled task, click "Run now" and allow the Sheets writes permanently. Add this to the owner requirements in section 3 as well.
+
+**Related setup notes:**
+
+- **Run time:** pick a time when the owner's computer is usually on and awake. The Brightspeed task moved from 08:20 to 14:00 for this reason. Runs can also be cut off if the computer sleeps partway through.
+- **Keep the after-write check (Step 6).** On 7 December B12 had once again been overwritten with a date. It changed back on 4 December, by an edit made outside the scheduled runs, and the check let the 7 December run restore it. The check against the Step 1 read is worth keeping.
+
+## 9. Build plan for the general skill (agreed 8 December)
+
+**Approach.** Build the general version as a new skill alongside the current one, rather than editing the working Brightspeed skill. The current skill and its scheduled task keep running on Brightspeed as the baseline until the new skill matches it.
+
+### Where the sheets live and what they're called
+
+- **Folder:** `ai-helper-cai-testing-suite` in Google Drive (https://drive.google.com/drive/folders/1N4NaHTleViGrBnalPCRgf8Hbr9AMHzbs). It already holds the manual test questionnaires for each customer bot.
+- **Existing naming convention:** `<Customer> Slack Agent Performance Questionnaire` (Brightspeed, Astound, Breezeline, Xplore, Sasktel, IQ Fiber, GCI, CRTC, Cellcom, Charter, TDS, Cable One), plus a template called `Generic CAI Team Slack Agent Performance Questionnaire`.
+- **Proposed names for the Q&A logs, following that pattern:**
+  - Template: `Generic CAI Team Slack Agent Q&A Log`
+  - One per bot: `<Customer> Slack Agent Q&A Log`, e.g. `Brightspeed Slack Agent Q&A Log`
+  The customer name comes from the Config tab, written the same way as in the questionnaire names.
+- **Template sheet: created 8 December** through the Drive connector: [Generic CAI Team Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/1vYL9K7rzclNLwARrfvRsXM41pyUOel04mG_PIe_mgYI/edit), ID `1vYL9K7rzclNLwARrfvRsXM41pyUOel04mG_PIe_mgYI`.
+  - **Log:** columns A–L as in the current skill.
+  - **Run log:** has a new **Status** column (B) for started / completed / failed, with matching colours. Its columns are Run at, Status, Mode, Window, Threads scanned, Rows added, Rows updated, Notes.
+  - **Config:** columns Setting / Value / Required / Notes and example, with defaults filled in where they exist. Value cells are pale yellow and stored as text.
+
+  All three tabs carry the full formatting: header style, colour rules, the Outcome dropdown, frozen header, column widths and centred K and L. The Config is empty and ready to fill in.
+- **Setup mode** copies the template into the folder, renames it with the customer's name, fills in Config, and then creates the scheduled task.
+- **Drive connector limit:** the Drive connector can usually only rename, move or change files that it created itself. The template must therefore be created through the connector, not by hand, and setup always works on a fresh copy. The Sheets connector can edit any sheet the user has access to, so this limit only affects file-level actions.
+
+### Rule change: 👎 means Not successful
+
+- **New negative signal (N):** a human 👎, meaning a `-1` / `thumbsdown` reaction (any skin tone) on the parent or any reply, or 👎 / `:-1:` / `:thumbsdown:` in a human reply. Check the reactor with `slack_get_reactions`, as for 👍.
+- **Outcome table:**
+  - 👎 alone → Not successful
+  - 👎 plus 👍 → Unknown, with both recorded in Notes
+  - 👎 plus a Kyle tag or negative comment → Not successful
+- **Timeout rule unchanged:** a timeout before the original answer keeps the Outcome Unknown, and Notes say "👎 from <name> (would be Not successful)".
+- **Notes wording:** `Not successful: 👎 from <name> on <message>.`
+
+### Phase 1: Build the general skill
+
+1. New skill (working name `cai-helper-qa-tracker`) with all current rules plus the 👎 rule.
+2. Config tab instead of fixed values: customer name, channel name and ID, bot user ID, escalation users, owner, time zone, scan window, Unknown re-check period, answer length cap, test-tag pattern, timeout message wording and workspace URL. The skill stops with a clear message if a required value is missing.
+3. The three pending changes from section 8:
+   - catch-up scan window
+   - "started" / "completed" rows in the Run log
+   - an approval step at the end of setup
+4. Setup mode, as described above: copy the template, rename it, fill in Config, create the scheduled task, then offer a backfill with a size estimate first.
+5. A description distinct from the current skill's, so both don't trigger on the same request while testing.
+
+### Phase 2: Test against Brightspeed
+
+1. **Build the template** `Generic CAI Team Slack Agent Q&A Log` in the folder.
+2. **Setup test:** run setup for Brightspeed to create `Brightspeed Slack Agent Q&A Log` from the template. Check the name, location, Config and formatting.
+3. **Regression test:** backfill the new Brightspeed log from 24 November and compare it row by row with the current test sheet. Outcomes, groups, attempts and Notes should match, except where a rule changed on purpose (👎). Copy the one manual override across by hand and check it stays.
+4. **Failure test:** mark a run as failed in the Run log and check that the next run widens its window to catch up.
+
+### Phase 3: Pilot on a second bot
+
+Choose one of the other customer bots, run setup as a new owner would, and let it run on its own schedule for about a week. Then check it against Slack.
+
+### Phase 4: Switch over
+
+1. Point Brightspeed's scheduled task at the new skill and the new Brightspeed log.
+2. Retire the old skill, its task and the TEST sheet.
+3. Write a one-page owner guide, and share the skill (or a plugin) with the other owners.
+4. Make sure every owner has edit access to the folder.
+
+### Later
+
+The "My bots" list and the "update all my bots" mode (section 7).
+
+### Success criteria
+
+- The regression test matches the current Brightspeed sheet, apart from deliberate changes.
+- Setup produces a correctly named, fully formatted sheet in the folder and a working scheduled task, with no manual fixes.
+- The pilot bot runs unattended for a week with no missed threads and no stray writes.
+- A failed run shows in the Run log and is caught up by the next run.
+
+### Decisions (8 December)
+
+- **Brightspeed** is the first bot on the general skill.
+- **The second pilot bot** will be chosen later; Toby is checking which one is suitable.
+- **Timeouts:** Toby is checking which rule to use (see below).
+- **The template** is created through the connector (done).
+
+### Points to decide
+
+- **Timeouts:** the questionnaires' dashboard counts "Timed Out" as a fail, but the Q&A log treats a timeout before the answer as Unknown. Should the two be consistent?
+- **Links to the questionnaire:** should test-suite rows (tags like `Q1A1`) link to the matching question in that customer's questionnaire, so manual test results and the bot log can be compared?
+- **Other reactions:** should other reactions count, such as ✅ / ❌?
+- **Pilot:** which customer bot to use for Phase 3.
+
+## 10. Lessons from the Brightspeed build to keep
+
+- Read threads in Slack's **detailed** format. The concise format leaves out reactions, so 👍s are missed.
+- Check who added each 👍 (`slack_get_reactions`). The bot adds 👀 itself, and must never count as feedback.
+- When only some cells of an existing row change, write only those cells, and afterwards check that earlier rows weren't altered. One run wrote a date into a Question cell.
+- Writing a plain value into a cell clears bold text in it, so Notes for overridden rows must be written as rich text.
+- Formatting rules: Sheets applies only the first matching rule, so an override style with no fill blocked the colour rules. Override marking now lives in Notes, not in the Outcome colour.
+- Backfilling test-suite channels is large: about 140 threads in two weeks for Brightspeed. Estimate the size before starting.
+- Confirm each rule with the bot owner before relying on it. Timeouts, conflicting signals and duplicates each needed a decision.

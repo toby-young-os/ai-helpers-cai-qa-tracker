@@ -1,0 +1,13 @@
+.DS_Store
+**/.DS_Store
+
+# Local editor and assistant state
+.idea/
+.vscode/
+.claude/
+.agents/cache/
+
+# Local logs and temporary files
+*.log
+tmp/
+temp/
