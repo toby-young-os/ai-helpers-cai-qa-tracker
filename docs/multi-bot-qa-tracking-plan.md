@@ -286,6 +286,32 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - S8: offer a backfill, with a thread count first
   - S9: ask the owner to "Run now" and approve the Sheets writes
   Not tested yet.
+- **Phase 2 test, Brightspeed (8 December):**
+  - **Setup:** the general skill (saved to Toby's account) was run by hand.
+    - Created [Brightspeed Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM/edit) (ID `130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM`) in the testing-suite folder.
+    - Config filled in: kyle.cornetta as escalation person, timeout counted as Unknown.
+    - Scheduled task `cai-qa-log-brightspeed` created at 14:30 every two days.
+  - **Backfill** from 24 November, run by a separate agent working only from the skill file: 21 threads, 21 rows.
+  - **Regression result:** outcomes, Thread IDs, question groups and attempts **match the TEST sheet on all 21 rows**. The only difference was the manual override on row 3, which was copied across by hand.
+  - **Fixes found by the test:**
+    - *Clear fixes:*
+      1. Write dates and times as text with a leading `'`. Sheets turned them into date values and dropped the leading zero from hours.
+      2. Allow the window to go into the first Run log append when it's already known.
+      3. Spot deleted parents: they're posted by Slackbot without the bot mention, so look for the bot's `eyes` reaction or reply. Say whether skipped threads count as scanned.
+      4. Put `[files: …]` after the truncation marker and inside the length cap.
+      5. Say whether the `Q15A1:` tag stays in the Question, and match it inside `*…*` bold.
+      6. Repeat-note wording for attempt 1 should include the date and asker, plus an order for the parts of Notes.
+      7. Number new G groups in date order within a batch.
+      8. Last checked = the run's start time.
+      9. Re-read only the needed Log columns in Step 9, and write in batches to keep token use down.
+      10. Name the answer message more precisely: the main answer, not a trailing note or a SQL-links message, and handle answers split across messages posted in the same second.
+      11. Tighten the Slack-to-plain-text rules: inline code, bullets, footnote `*`, code-block tables, underscores in identifiers.
+      12. Setup S2: compare titles exactly. Drive's "title contains" also returned the Brightspeed questionnaire.
+    - *Need a decision from Toby:*
+      - A. Should an escalation tag that is about process (e.g. asking kyle to check knowledge uploads, or for file access) count as Not successful? Today it does (rows 6 and 10).
+      - B. Should a 👍 on the question or on a progress message count, or only one on the answer? Must it come from the asker? (Row 12 is Successful only from Toby's 👍 on the question and the SQL file.)
+      - C. Where is the line between a neutral question and a correction ("can you tell me why my numbers aren't matching yours?")?
+    - *Cost:* the backfill took about 280k tokens for 21 threads. Long answers dominate, because they're passed into the sheet through the tool calls.
 - **Note for the Phase 2 test:** running setup for Brightspeed creates a second scheduled task (`cai-qa-log-brightspeed`) next to the existing `cai-bot-qa-tracker-run`. Both read the same channel but write to different sheets, so running them side by side for a few days is a useful comparison. Retire the old task at the Phase 4 switch-over.
 
 ### Points to decide
