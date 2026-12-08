@@ -263,8 +263,18 @@ The "My bots" list and the "update all my bots" mode (section 7).
 
 - **Brightspeed** is the first bot on the general skill.
 - **The second pilot bot** will be chosen later; Toby is checking which one is suitable.
-- **Timeouts:** Toby is checking which rule to use (see below).
+- **Timeouts are a Config setting**, so the rule doesn't have to be fixed in the skill. The template's Config tab has a row *Timeout before answer counts as*, with a dropdown of `Unknown` (the default, matching the Brightspeed skill) or `Not successful` (matching how the test questionnaires treat "Timed Out"). Timeouts during later follow-up requests never change the outcome. Toby will confirm which value each bot should use.
 - **The template** is created through the connector (done).
+
+### Progress
+
+- **Phase 1, step 1 (8 December):** the general skill is drafted at `skills/cai-helper-qa-tracker/SKILL.md` on branch `general-skill`. It reads every bot-specific setting from Config, and includes:
+  - the 👎 rule
+  - the catch-up scan window
+  - started / completed / failed rows in the Run log, with unfinished runs closed by the next run
+  - the timeout setting
+  - checks on Config and the sheet layout that leave a `failed` row in the Run log
+  Setup mode is a placeholder. The skill is not saved to the Claude account yet, so nothing live has changed.
 
 ### Points to decide
 

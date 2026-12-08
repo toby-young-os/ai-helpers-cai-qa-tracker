@@ -1,0 +1,212 @@
+---
+name: cai-helper-qa-tracker
+description: General Q&A tracker for any CAI helper Slack bot (Brightspeed, Astound, Cable One, Charter, TDS and others). Logs each request made to a bot into that bot's "<Customer> Slack Agent Q&A Log" Google Sheet, with date, question, answer and an outcome (Successful / Not successful / Unknown) worked out from 👍 and 👎 reactions, negative comments, escalation tags and bot timeouts; groups repeated questions and keeps reviewers' manual overrides. Every bot-specific setting is read from the sheet's Config tab. Use when a scheduled Q&A log task runs for a named bot or sheet, or when someone asks to update, sanity check or backfill the Q&A log for a named CAI helper bot or customer. Not for the older Brightspeed TEST sheet, which uses cai-bot-qa-tracker.
+---
+
+# CAI helper Q&A tracker (general)
+
+Records each request made to a CAI helper bot in Slack as one row in that bot's Q&A log sheet, and classifies whether the answer worked. One skill serves every bot: everything specific to a bot lives in the **Config** tab of its own sheet.
+
+## Fixed settings (same for every bot)
+
+| Setting | Value |
+|---|---|
+| Drive folder for all Q&A logs | `ai-helper-cai-testing-suite`, ID `1N4NaHTleViGrBnalPCRgf8Hbr9AMHzbs` |
+| Template sheet | `Generic CAI Team Slack Agent Q&A Log`, ID `1vYL9K7rzclNLwARrfvRsXM41pyUOel04mG_PIe_mgYI` (never write to it except to change the template on purpose) |
+| Sheet name for each bot | `<Customer> Slack Agent Q&A Log`, matching the `<Customer> Slack Agent Performance Questionnaire` files in the same folder |
+| Tabs | `Log` (sheetId 0), `Run log` (sheetId 1), `Config` (sheetId 2) |
+
+Connectors needed: Slack (`slack_read_channel`, `slack_read_thread`, `slack_get_reactions`), Google Sheets (`get_values`, `append_values`, `update_values`, `update_spreadsheet`) and Google Drive (`search_files`). Read the `google-workspace` skill's `references/sheets.md` before the first write in a session if it is available.
+
+## Modes
+
+Work out the mode and the bot from the request. Default to **scheduled** when no mode is given.
+
+| Mode | Trigger | Window of threads to scan | What it writes |
+|---|---|---|---|
+| scheduled | a scheduled task, or "update the <Customer> Q&A log" | catch-up window (Step 2) | appends new threads; re-checks every row whose Outcome is `Unknown` (and not manually overridden) and whose Date is within the Unknown re-check period; updates rows whose outcome changed |
+| sanity check | "sanity check the <Customer> log for the last X days" | today and the X−1 days before | appends any missing threads; re-classifies **every** thread in the window and updates rows whose Question, Answer, Outcome, Question group or Attempt is out of date, never changing a manually overridden Outcome; reports each change and lists overridden rows |
+| backfill | "backfill the <Customer> log from YYYY-MM-DD" or "…last N days" | from the start date to today | same as sanity check. Before starting, read the channel once and report roughly how many bot threads the window holds; if it is more than about 40, say so and confirm before reading them all |
+| setup | "set up Q&A tracking for <Customer> / #channel" | — | not built yet. Say that setup mode is coming and stop. |
+
+## Step 0: Find the bot's sheet
+
+- If the request or scheduled task gives a sheet ID or link, use it.
+- Otherwise search the Drive folder for the bot's sheet: `search_files` with `parentId = '1N4NaHTleViGrBnalPCRgf8Hbr9AMHzbs' and title contains '<Customer> Slack Agent Q&A Log'`. Follow `nextPageToken` until none comes back. If no sheet matches, or several do, stop and say so; don't guess.
+- Never run against the template sheet.
+
+## Step 1: Read Config and check the sheet
+
+1. `get_values` on `'Config'!A:B`. Read settings **by name in column A**, not by row position, so adding a setting never breaks older sheets.
+2. Required settings: Customer name, Bot name, Slack workspace URL, Slack channel name, Slack channel ID, Bot user ID, Escalation user(s), Escalation user ID(s), Bot owner, Time zone, Config version. If any is empty, stop without writing anything and list what's missing.
+3. Optional settings and their defaults when empty:
+
+   | Setting | Default |
+   |---|---|
+   | Scan window (days) | 3 |
+   | Unknown re-check (days) | 30 |
+   | Answer length cap | 1500 |
+   | Test tag pattern | `Q<n>A<n>` |
+   | Timeout message text | `The agent run timed out` |
+   | Timeout before answer counts as | `Unknown` (the other allowed value is `Not successful`) |
+   | Scheduled task ID | none |
+
+4. Escalation user(s) and Escalation user ID(s) are comma-separated lists in the same order. If the two lists have different lengths, stop and say so.
+5. Config version must be `1`. If it isn't, stop and say the skill doesn't know this Config layout.
+6. Check the sheet's layout: `'Log'!A1:L1` must be `Date, Question, Answer, Outcome, Notes, Asked by, Thread link, Thread ID, Last checked, Rule outcome, Question group, Attempt`, and `'Run log'!A1:H1` must be `Run at, Status, Mode, Window, Threads scanned, Rows added, Rows updated, Notes`. If either differs, stop: the sheet wasn't made from the current template.
+
+**When a check fails, leave a trace.** If the Run log header is correct, append a Run log row with Status `failed`, the mode and the reason in Notes (e.g. `Config: Slack channel ID is empty.`) before stopping, so a failed scheduled run is visible in the sheet. If the Run log header itself is wrong, write nothing and give the reason in the reply.
+
+Below, `<channel>`, `<bot ID>`, `<escalation IDs>`, `<workspace>`, `<tz>` and the other settings mean the values from Config.
+
+## Step 2: Start the Run log entry and work out the window
+
+1. Get the current time with `TZ=<tz> date '+%Y-%m-%d %H:%M'`. Write every time as `YYYY-MM-DD HH:MM` with two-digit hours.
+2. `get_values` on `'Run log'!A:H`.
+3. **Close unfinished runs.** Any earlier row whose Status is still `started` belongs to a run that stopped partway. For each one, write only its Status and Notes cells: Status `failed`, Notes `Did not finish; found by the run at <now>.` (keep any existing Notes text after it).
+4. **Append this run's row** with `append_values`: Run at = now, Status = `started`, Mode, Window = (filled in next), other cells empty. Note the row number from the reply (`updatedRange`), so Step 8 can complete it.
+5. **Window:**
+   - *Scheduled:* find the most recent Run log row with Status `completed` and Mode `scheduled`, `sanity check` or `backfill`. Its Window ends on some date E. Start the window on the earlier of E − 1 day (one day of overlap) and today − (Scan window − 1). If there's no completed run, use today − (Scan window − 1). If the window is longer than the Scan window, say in the summary that this run is catching up after a missed or failed run.
+   - *Sanity check / backfill:* the window from the request.
+6. Write the Window cell of this run's row (`'Run log'!D<row>`) as `YYYY-MM-DD to YYYY-MM-DD`.
+
+## Step 3: Read the Log
+
+`get_values` on `'Log'!A:L`. Columns:
+
+| Col | Header | Content |
+|---|---|---|
+| A | Date | thread start date, `YYYY-MM-DD` |
+| B | Question | the request text |
+| C | Answer | the bot's answer text |
+| D | Outcome | `Successful`, `Not successful` or `Unknown` (dropdown) |
+| E | Notes | why the outcome was given, plus anything notable |
+| F | Asked by | display name of the person who started the thread |
+| G | Thread link | `=HYPERLINK("<permalink>","Open thread")` |
+| H | Thread ID | parent message `ts`, stored as text |
+| I | Last checked | `YYYY-MM-DD HH:MM` of the run that last wrote the row |
+| J | Rule outcome | the outcome the rules in Step 6 gave on the last run; written only by this skill |
+| K | Question group | ID shared by every row that asks the same question (Step 5) |
+| L | Attempt | 1, 2, 3… in date order within the question group |
+
+Build a map of Thread ID → row number (row 2 is the first data row). Thread ID is the unique key: never add a second row for an ID already in the sheet. Keep this read: Step 9 compares against it.
+
+**Manual overrides.** People correct Outcome (col D) by hand. A row is **manually overridden** when J is filled and D ≠ J. For an overridden row:
+- Never change D. The reviewer's value stands.
+- Still update J with the latest rule outcome, and keep the other columns current.
+- Notes start with `Manual override: set to <D> by a reviewer (rules give <J>).`, with the words "Manual override" in bold (Step 7). Keep the rest of the Notes after it.
+- Don't re-check it in scheduled mode just because J is Unknown; only sanity check and backfill revisit it.
+A row with J empty counts as not overridden.
+
+## Step 4: Find and read the bot's threads
+
+1. Convert the window start to a Unix timestamp at 00:00 in `<tz>`.
+2. `slack_read_channel` with `channel_id = <channel>`, `oldest = <window start>`, `limit = 100`. Follow `cursor` until there are no more pages.
+3. Keep a top-level message as a **bot thread** only if it mentions the bot (`<@<bot ID>`), wasn't posted by the bot, and isn't a join/leave notice. Messages between people that don't tag the bot are skipped.
+4. In scheduled mode, also re-check every Log row whose Outcome is `Unknown`, isn't overridden, and is dated within the Unknown re-check period, even if it's outside the window.
+5. Read each thread with `slack_read_thread` and `response_format = detailed`. The concise format leaves out reactions. Run the reads in parallel. Don't rely on reactions shown by `slack_read_channel`; they can lag.
+6. If a thread's parent message has been deleted, skip it and mention it in the Run log Notes.
+
+**Question (col B):** the parent text with the leading bot mention (`<@<bot ID>|…>`) and any trailing `*Sent using* <@…|Claude>` line removed, and leading punctuation left over from the mention (such as `, `) trimmed. Add attached file names at the end as `[file: name]`. If the text starts with `=`, `+`, `-` or `@`, prefix it with `'` so Sheets keeps it as text.
+
+**Answer (col C):** the bot's main answer to the original request.
+- Take bot replies posted before the first human follow-up that starts a new request. A clarification ("use whatever definition you have") or a request to resume after a timeout isn't a new request; keep going past it.
+- Skip short progress messages ("On it", "Quick update", "Progress:", "Still running") and file-only messages, but add their file names at the end as `[files: a.sql, b.xlsx]`.
+- If several substantive bot replies remain, use the last one.
+- If there's no substantive answer, write `(no answer)` plus what happened, e.g. `(no answer: run timed out)` or `(no answer yet)`.
+- Convert Slack formatting to plain text: drop `*` and `_` emphasis markers, turn `<url|label>` into `label (url)`, and turn code-block tables into one line per row with ` / ` between values.
+- Cut answers longer than the Answer length cap at a sentence or line break before the cap and add ` … [truncated, see thread]`.
+- Apply the same `'` prefix rule as the Question.
+
+**Asked by (col F):** the parent author's display name.
+
+**Thread link (col G):** `=HYPERLINK("<workspace>/archives/<channel>/p<ts without the dot>","Open thread")`.
+
+## Step 5: Group repeated questions
+
+Keep **one row per thread** (each is a separate bot attempt with its own outcome) and link repeats with Question group (K) and Attempt (L). Compare each new row against **every row already in the sheet**, not just the window.
+
+1. **Test tag:** if the question starts with a tag matching the Test tag pattern (e.g. `Q15A1:`), the group is `Q<number>` (here `Q15`). Strip the tag before any text comparison.
+2. **Same or near-identical text:** otherwise compare with all existing rows, ignoring case, punctuation, spacing, the test tag, curly vs straight quotes and small wording differences (a typo, "pls" vs "please", reordered clauses). If it asks for the same thing (same metric, provider, period, geography and output), it joins that row's group, including a tagged `Q<number>` group.
+3. **Different parameters are different questions:** a different month, quarter, cluster, provider, metric or output format means a new group.
+4. **New question:** start group `G<n>`, one more than the highest `G` number in column K.
+5. If a `Q<number>` tag is reused for a clearly different question, still group by the tag and add `Tag Q<n> reused for a different question.` to Notes.
+
+**Attempt:** position in the group by thread date and time (1 = earliest). If a backfill adds an older thread to a group, renumber that group so attempts stay in date order, and update the affected rows.
+
+**Repeat notes:** attempt 2 and above get `Repeat of <date> <HH:MM>, asked by <name> (<group> attempt <n>).` after the outcome reason, using attempt 1's date and asker. Attempt 1 gets `Asked again: <group> has <N> attempts.` (or, for a single repeat, e.g. `Asked again at 12:49 in a separate thread (Q15 attempt 2).`). When a new attempt joins a group, update attempt 1's Notes cell too, even if that row is outside the window.
+
+## Step 6: Classify the outcome
+
+Only **human** activity counts. Ignore every message and reaction from the bot (`<bot ID>`). The bot adds `:eyes:` to messages it picks up; that's never a signal.
+
+**Positive signal (P):** a human 👍 anywhere in the thread:
+- a reaction named `+1` or `thumbsup` (any skin tone, e.g. `+1::skin-tone-2`) on the parent or any reply, or
+- a human reply containing 👍, `:+1:` or `:thumbsup:`.
+
+**Negative signal (N):** any of:
+- a human 👎: a reaction named `-1` or `thumbsdown` (any skin tone) on the parent or any reply, or a human reply containing 👎, `:-1:` or `:thumbsdown:`;
+- a human reply (not the parent question) that tags any escalation user (`<@<escalation ID>`);
+- a human reply that is negative about the bot's answer: says it's wrong, incorrect, incomplete or doesn't answer the question, corrects the bot's numbers or method, or expresses frustration with the result.
+Clarifications, follow-up instructions, requests to resume, and neutral or positive comments are not negative.
+
+Whenever a 👍 or 👎 reaction is present, call `slack_get_reactions` on that message to confirm at least one reactor isn't the bot and to get their name for Notes.
+
+**Outcome:**
+
+| P | N | Outcome | Notes must say |
+|---|---|---|---|
+| yes | no | `Successful` | who gave the 👍 and on which message |
+| no | yes | `Not successful` | what triggered it: `👎 from <name> on <message>.`, `<Escalation name> tagged by <name>: '<short quote>'` and/or `Negative comment by <name>: '<short quote>'` |
+| yes | yes | `Unknown` | both signals, e.g. `Conflicting: 👍 from <name>; 👎 from <name>.` |
+| no | no | `Unknown` | `No feedback.` or the most relevant human comment, e.g. `Positive comment, no 👍: '<quote>'` |
+
+**Bot timeouts.** A bot message containing the Timeout message text means a run timed out. What counts is when it happened:
+
+- **Before the bot had answered the original request** (no substantive answer yet, as defined for col C), including when the asker had to ask it to resume:
+  - If *Timeout before answer counts as* is `Unknown`: the Outcome is `Unknown` whatever P and N say. Notes, in this order: `Bot run timed out (Outcome kept Unknown).`, then `Run completed after resume.` or `No answer after timeout.`, then what the feedback says: `👍 from <name> (would be Successful).`, `👎 from <name> (would be Not successful).`, `<Escalation name> tagged by <name>: '<quote>' (would be Not successful).`, `Conflicting: …` or `No 👍 or negative feedback.`
+  - If it's `Not successful`: the Outcome is `Not successful` whatever P and N say. Notes: `Bot run timed out before answering (counted as Not successful in Config).`, then the same resume and feedback parts as above.
+- **After the bot had already answered the original request** (during a follow-up request in the thread): ignore the timeout for the Outcome and classify with the table. Add `Bot run timed out later, during a follow-up request (<short description>); the original answer was already complete.` to Notes.
+
+**Other Notes:** after the reason, add anything a reviewer would want: the repeat note (Step 5), an escalation tag that looks like it's about process rather than the answer, follow-up requests in the thread, the bot stopping to ask a clarifying question. Keep Notes to two or three short sentences and quotes under about 120 characters.
+
+## Step 7: Write to the Log
+
+- **New threads:** one `append_values` call to `'Log'!A1` with all new rows (columns A–L, J = D), oldest first. Thread ID with a leading `'`. Date as `YYYY-MM-DD`.
+- **Changed rows (not overridden):** `update_values` on `'Log'!A<row>:L<row>` with all 12 values in column order, J = D. When an Outcome changes, start Notes with the old value, e.g. `Was Unknown. Successful: 👍 from <name> on the bot's answer.`
+- **Changed rows (overridden):** write every column except D. Re-read `'Log'!D<row>` just before writing and leave it as it is.
+- **Bold "Manual override":** a plain value write clears bold text, so write an overridden row's Notes cell with `update_spreadsheet`:
+  `{"updateCells": {"start": {"sheetId": 0, "rowIndex": <row-1>, "columnIndex": 4}, "rows": [{"values": [{"userEnteredValue": {"stringValue": "Manual override: …"}, "textFormatRuns": [{"startIndex": 0, "format": {"bold": true}}, {"startIndex": 15, "format": {"bold": false}}]}]}], "fields": "userEnteredValue,textFormatRuns"}}`
+  and write that row's other columns on ranges that skip D and E (`'Log'!A<row>:C<row>` and `'Log'!F<row>:L<row>`). If a reviewer removes an override (D set back to equal J), rewrite Notes as plain text without the "Manual override" sentence.
+- **Write only the cells you mean to change.** When only some cells of an existing row change (an "Asked again" note, Last checked), write just those cells, e.g. `'Log'!E<row>`. Never write a partial row into a range starting at column A. Before every `update_values`, check that the range's first column matches the first value and that there's one value per column.
+- Rows checked but unchanged: updating Last checked (col I) is optional.
+- Never delete rows. If a logged thread no longer exists in Slack, leave the row and mention it in the Run log Notes.
+
+## Step 8: Complete the Run log entry
+
+Write this run's row (from Step 2), cells B and E–H only: Status `completed`, Threads scanned, Rows added, Rows updated, and Notes (catch-up, skipped or deleted threads, overrides kept, new repeats, cells restored, anything odd).
+
+If the run can't finish (a connector keeps failing, Config is invalid after the row was started, the sheet layout is wrong), set Status `failed` with the reason in Notes before stopping. If the run stops without being able to write at all, the next run marks the row `failed` (Step 2.3).
+
+## Step 9: Verify and report
+
+1. `get_values` on `'Log'!A:L` again. Check:
+   - no duplicate Thread IDs
+   - every row in the window has an Outcome, Rule outcome, Question group and Attempt
+   - attempts in each group run 1, 2, 3… in date order with no gaps
+   - no overridden Outcome changed, and every overridden row's Notes starts with "Manual override"
+   - no `#ERROR!` or `#NAME?` in column G
+   - every row that existed before this run still has the Step 3 values in Date (A), Question (B), Answer (C) and Thread ID (H), unless you meant to change them. Column B must always hold question text, never a date or a number.
+   If anything changed by mistake, restore the Step 3 value (column B with `updateCells` and `fields: "userEnteredValue,userEnteredFormat.numberFormat"`, which also clears a stray date format) and add it to the Run log Notes.
+2. Reply with a short summary: bot, window (and whether it was a catch-up), threads scanned, rows added, rows updated (old → new outcome), new repeats (row → group and attempt), and the window's totals by outcome. Link the sheet.
+3. In sanity check mode, also list any thread whose Question or Answer text was corrected, and every overridden row (Outcome vs Rule outcome).
+
+## Edge cases
+
+- **Thread still in progress** (no answer yet): log it with `(no answer yet)` and `Unknown`; scheduled runs re-check it while it's Unknown.
+- **An escalation user starts the thread:** the parent is the question, not a comment, so it's not a negative signal. Only replies count.
+- **A second, different question in the same thread:** still one row, grouped by the original question. Mention it in Notes ("follow-up request in thread").
+- **Re-asking inside the same thread** (e.g. "resume") isn't a new attempt; only a new top-level thread is.
+- **More than 100 replies:** follow the `cursor` on `slack_read_thread`.
+- **Slack or Sheets call fails:** retry once. If it still fails, write what you can, set the Run log row to `failed` with the error, and say so in the reply.
+- **Unattended runs:** a scheduled task can't approve Google Sheets writes by itself. If a write is refused because it needs approval, the run can't finish; the next run catches up (Step 2). The owner fixes it by opening the task, clicking "Run now" and allowing the Sheets writes permanently.

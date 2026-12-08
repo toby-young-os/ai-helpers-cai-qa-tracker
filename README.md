@@ -5,6 +5,7 @@ A Claude skill that logs the questions people ask the CAI helper bots in Slack, 
 ## Layout
 
 - `skills/cai-bot-qa-tracker/SKILL.md`: the current skill. It is set up for the Brightspeed bot only, and matches the version saved to Toby's Claude account.
+- `skills/cai-helper-qa-tracker/SKILL.md`: the general version, in progress on branch `general-skill`. Each bot's settings come from the Config tab of its own `<Customer> Slack Agent Q&A Log` sheet. Not saved to any Claude account yet.
 - `docs/multi-bot-qa-tracking-plan.md`: the plan for a general version that any bot owner can set up, including the build plan, decisions made so far and lessons learned.
 
 ## Current state
