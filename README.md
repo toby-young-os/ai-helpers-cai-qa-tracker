@@ -12,6 +12,7 @@ Each row records the reason in Notes. Repeated questions are grouped, and review
 
 - `skills/cai-helper-qa-tracker/SKILL.md`: **the general skill**, for any CAI helper bot. Each bot's settings come from the Config tab of its own `<Customer> Slack Agent Q&A Log` sheet. It has setup, scheduled, sanity-check and backfill modes.
 - `skills/cai-bot-qa-tracker/SKILL.md`: the original skill, for Brightspeed only. It still runs alongside the general skill as a baseline, and will be retired at switch-over (plan, Phase 4).
+- `docs/owner-handover.md`: how to hand a bot's log over to its owner, who runs the scheduled updates on their own machine.
 - `docs/multi-bot-qa-tracking-plan.md`: the plan, decisions, test results, open questions and lessons learned. Start with its **Status** section.
 
 ## Current state (8 December 2026)

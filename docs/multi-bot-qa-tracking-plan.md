@@ -356,7 +356,7 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - The skill doesn't check protections in setup S6 yet; worth adding when the skill is next updated.
 - **Next bots: TDS and Astound (agreed 8 December; to set up after a clean Brightspeed run on 9 December):**
   - **Owner:** Teodora Filip, recorded as Bot owner in each Config.
-  - **Runs:** on **Toby's** machine, so Toby runs the full setup, including the scheduled tasks, and the runs read Slack as Toby. Teodora doesn't need the skill installed.
+  - **Runs:** on **Teodora's** machine (corrected 8 December). Toby creates the sheets (setup up to S6, no task), shares them with her, adds her to the Config protection and gives her the skill. Teodora then runs "repair" for each bot, which creates the scheduled task on her machine, and approves it with "Run now". See `docs/owner-handover.md`.
   - **Escalation person:** Jacky Cheng (`jacky.cheng`, Slack ID `UMR6YBT52`) for both.
   - **Timeout before answer counts as:** Unknown.
   - **Backfill:** none. Logging starts with the first scheduled run.
@@ -364,7 +364,7 @@ The "My bots" list and the "update all my bots" mode (section 7).
     - TDS: `#cai-helper-tds`, `C0C4XQ9M5BP`
     - Astound: `#cai-helper-astound`, `C0C52Q8UXS6`
     Check the bot user IDs during setup.
-  - **Proposed run times** (staggered on Toby's machine): TDS 13:00, Astound 13:30, every 2 days. Brightspeed stays at 14:30, and the old task at 14:00 until it's retired.
+  - **Suggested run times** (on Teodora's machine, her choice): TDS 13:00, Astound 13:30, every 2 days.
   - **Sheets:** `TDS Slack Agent Q&A Log` and `Astound Slack Agent Q&A Log`, spelled as in the questionnaire names. After setup, share them with Teodora, and Jacky if wanted, and check the protections came across from the template.
 - **Clean-up (8 December):**
   - The old working folder `logging-skill` was deleted; everything in it is in this repo.
