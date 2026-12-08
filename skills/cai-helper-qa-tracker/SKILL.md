@@ -43,7 +43,7 @@ The owner runs setup themselves, so it's interactive: confirm each looked-up val
 
 ### S2. Check for an existing sheet
 
-Search the folder for `title contains '<Customer> Slack Agent Q&A Log'` (follow `nextPageToken`).
+Search the folder for `title contains '<Customer> Slack Agent Q&A Log'` (follow `nextPageToken`), then **keep only files whose title is exactly** `<Customer> Slack Agent Q&A Log`. Drive's "contains" match is loose and also returns the questionnaire.
 - **None:** continue with S3.
 - **One:** don't create another. Switch to **repair**: check it against S5 and S6, fill in or correct only what's missing or wrong (confirming each change with the owner), check the scheduled task (S7), and report. Never clear Log or Run log rows.
 - **More than one:** stop and list them; the owner decides which to keep.
@@ -108,7 +108,7 @@ Count the bot threads in the channel for the last 14 days (one `slack_read_chann
 ## Step 0: Find the bot's sheet
 
 - If the request or scheduled task gives a sheet ID or link, use it.
-- Otherwise search the Drive folder for the bot's sheet: `search_files` with `parentId = '1N4NaHTleViGrBnalPCRgf8Hbr9AMHzbs' and title contains '<Customer> Slack Agent Q&A Log'`. Follow `nextPageToken` until none comes back. If no sheet matches, or several do, stop and say so; don't guess.
+- Otherwise search the Drive folder for the bot's sheet: `search_files` with `parentId = '1N4NaHTleViGrBnalPCRgf8Hbr9AMHzbs' and title contains '<Customer> Slack Agent Q&A Log'`. Follow `nextPageToken` until none comes back, then keep only files whose title is **exactly** `<Customer> Slack Agent Q&A Log` (the loose match also returns the questionnaire). If none or several remain, stop and say so; don't guess.
 - Never run against the template sheet.
 
 ## Step 1: Read Config and check the sheet
@@ -137,14 +137,15 @@ Below, `<channel>`, `<bot ID>`, `<escalation IDs>`, `<workspace>`, `<tz>` and th
 
 ## Step 2: Start the Run log entry and work out the window
 
-1. Get the current time with `TZ=<tz> date '+%Y-%m-%d %H:%M'`. Write every time as `YYYY-MM-DD HH:MM` with two-digit hours.
+1. Get the current time with `TZ=<tz> date '+%Y-%m-%d %H:%M'`. This is the **run time**: use it for Run at and for Last checked on every row this run writes.
+   **Dates and times are written as text.** Sheets turns `2026-12-08` into a date number and `2026-12-08 09:46` into `9:46`-style values. So always send them with a leading apostrophe: `'2026-12-08`, `'2026-12-08 09:46`. This applies to Log columns A and I, and to Run log columns A and D.
 2. `get_values` on `'Run log'!A:H`.
 3. **Close unfinished runs.** Any earlier row whose Status is still `started` belongs to a run that stopped partway. For each one, write only its Status and Notes cells: Status `failed`, Notes `Did not finish; found by the run at <now>.` (keep any existing Notes text after it).
-4. **Append this run's row** with `append_values`: Run at = now, Status = `started`, Mode, Window = (filled in next), other cells empty. Note the row number from the reply (`updatedRange`), so Step 8 can complete it.
+4. **Append this run's row** with `append_values`: Run at = run time, Status = `started`, Mode, Window (if already known, as in sanity check and backfill; otherwise leave it empty and fill it in at 2.6), other cells empty. Note the row number from the reply (`updatedRange`), so Step 8 can complete it.
 5. **Window:**
    - *Scheduled:* find the most recent Run log row with Status `completed` and Mode `scheduled`, `sanity check` or `backfill`. Its Window ends on some date E. Start the window on the earlier of E − 1 day (one day of overlap) and today − (Scan window − 1). If there's no completed run, use today − (Scan window − 1). If the window is longer than the Scan window, say in the summary that this run is catching up after a missed or failed run.
    - *Sanity check / backfill:* the window from the request.
-6. Write the Window cell of this run's row (`'Run log'!D<row>`) as `YYYY-MM-DD to YYYY-MM-DD`.
+6. If the Window wasn't written in 2.4, write it now (`'Run log'!D<row>`) as `'YYYY-MM-DD to YYYY-MM-DD`.
 
 ## Step 3: Read the Log
 
@@ -179,19 +180,29 @@ A row with J empty counts as not overridden.
 1. Convert the window start to a Unix timestamp at 00:00 in `<tz>`.
 2. `slack_read_channel` with `channel_id = <channel>`, `oldest = <window start>`, `limit = 100`. Follow `cursor` until there are no more pages.
 3. Keep a top-level message as a **bot thread** only if it mentions the bot (`<@<bot ID>`), wasn't posted by the bot, and isn't a join/leave notice. Messages between people that don't tag the bot are skipped.
-4. In scheduled mode, also re-check every Log row whose Outcome is `Unknown`, isn't overridden, and is dated within the Unknown re-check period, even if it's outside the window.
-5. Read each thread with `slack_read_thread` and `response_format = detailed`. The concise format leaves out reactions. Run the reads in parallel. Don't rely on reactions shown by `slack_read_channel`; they can lag.
-6. If a thread's parent message has been deleted, skip it and mention it in the Run log Notes.
+4. **Deleted questions:** a deleted parent shows up as "This message was deleted" from Slackbot, without the bot mention. If such a message has replies from the bot (or the bot's `:eyes:` reaction), it was a bot thread whose question was deleted: skip it, don't count it in Threads scanned, and mention it with its `ts` in the Run log Notes.
+5. In scheduled mode, also re-check every Log row whose Outcome is `Unknown`, isn't overridden, and is dated within the Unknown re-check period, even if it's outside the window.
+6. Read each thread with `slack_read_thread` and `response_format = detailed`. The concise format leaves out reactions. Run the reads in parallel. Don't rely on reactions shown by `slack_read_channel`; they can lag.
 
-**Question (col B):** the parent text with the leading bot mention (`<@<bot ID>|…>`) and any trailing `*Sent using* <@…|Claude>` line removed, and leading punctuation left over from the mention (such as `, `) trimmed. Add attached file names at the end as `[file: name]`. If the text starts with `=`, `+`, `-` or `@`, prefix it with `'` so Sheets keeps it as text.
+**Threads scanned** = the bot threads read in this run (new ones in the window plus re-checked rows), not counting skipped deleted ones.
 
-**Answer (col C):** the bot's main answer to the original request.
-- Take bot replies posted before the first human follow-up that starts a new request. A clarification ("use whatever definition you have") or a request to resume after a timeout isn't a new request; keep going past it.
-- Skip short progress messages ("On it", "Quick update", "Progress:", "Still running") and file-only messages, but add their file names at the end as `[files: a.sql, b.xlsx]`.
-- If several substantive bot replies remain, use the last one.
+**Question (col B):** the parent text with the leading bot mention (`<@<bot ID>|…>`) and any trailing `*Sent using* <@…|Claude>` line removed, leading punctuation left over from the mention (such as `, `) trimmed, and Slack formatting converted to plain text as for the Answer (so `*Q15A1:*` becomes `Q15A1:`). Keep the test tag at the start of the question. Add attached file names at the end as `[file: name]`. If the text starts with `=`, `+`, `-` or `@`, prefix it with `'` so Sheets keeps it as text.
+
+**Answer (col C):** the bot's **main answer** to the original request: the bot message (or messages) that actually responds to what was asked.
+- Look only at bot replies posted before the first human follow-up that starts a new request. A clarification ("use whatever definition you have") or a request to resume after a timeout isn't a new request; keep going past it.
+- These are **not** the main answer: progress messages ("On it", "Quick update", "Progress:", "Still running", "Data's done…"), file-only messages, and short trailing notes after the answer (a review reminder such as "The deck hasn't been reviewed yet…", a "Sources:" list, a message that only carries SQL or links). Add the names of any attached files at the end as `[files: a.sql, b.xlsx]`.
+- If the answer was split into consecutive bot messages posted within about a minute of each other, join them with a blank line. Treat them as one answer message for reactions too (Step 6).
+- If there are several separate answers before a follow-up (for example a first answer and a corrected one), use the last of them.
 - If there's no substantive answer, write `(no answer)` plus what happened, e.g. `(no answer: run timed out)` or `(no answer yet)`.
-- Convert Slack formatting to plain text: drop `*` and `_` emphasis markers, turn `<url|label>` into `label (url)`, and turn code-block tables into one line per row with ` / ` between values.
-- Cut answers longer than the Answer length cap at a sentence or line break before the cap and add ` … [truncated, see thread]`.
+- **Plain text:**
+  - drop `*` and `_` used as emphasis, but keep underscores inside identifiers such as `bspd_v1_all_months`
+  - keep a `*` that marks a footnote, as in `1.58%*`
+  - drop inline backticks around code
+  - keep `•` bullets as they are
+  - turn `<url|label>` into `label (url)`
+  - turn a code-block table into one line per row, with ` / ` between columns. Columns are separated by two or more spaces, so split on that, never on single spaces.
+  - leave code blocks that aren't tables (such as SQL) out of the answer, and add `[SQL in thread]` instead
+- **Length:** the whole cell, including `[files: …]`, must fit within the Answer length cap. Cut the text at a sentence or line break so it fits, then add ` … [truncated, see thread]`, then the `[files: …]` list on its own line.
 - Apply the same `'` prefix rule as the Question.
 
 **Asked by (col F):** the parent author's display name.
@@ -202,31 +213,37 @@ A row with J empty counts as not overridden.
 
 Keep **one row per thread** (each is a separate bot attempt with its own outcome) and link repeats with Question group (K) and Attempt (L). Compare each new row against **every row already in the sheet**, not just the window.
 
-1. **Test tag:** if the question starts with a tag matching the Test tag pattern (e.g. `Q15A1:`), the group is `Q<number>` (here `Q15`). Strip the tag before any text comparison.
+1. **Test tag:** if the question starts with a tag matching the Test tag pattern (e.g. `Q15A1:`, which in Slack often appears in bold as `*Q15A1:*`), the group is `Q<number>` (here `Q15`). Strip the tag before any text comparison.
 2. **Same or near-identical text:** otherwise compare with all existing rows, ignoring case, punctuation, spacing, the test tag, curly vs straight quotes and small wording differences (a typo, "pls" vs "please", reordered clauses). If it asks for the same thing (same metric, provider, period, geography and output), it joins that row's group, including a tagged `Q<number>` group.
 3. **Different parameters are different questions:** a different month, quarter, cluster, provider, metric or output format means a new group.
-4. **New question:** start group `G<n>`, one more than the highest `G` number in column K.
+4. **New question:** start group `G<n>`, one more than the highest `G` number in column K. When several new groups start in one run, number them in thread date order (the earliest gets the lowest number).
 5. If a `Q<number>` tag is reused for a clearly different question, still group by the tag and add `Tag Q<n> reused for a different question.` to Notes.
 
 **Attempt:** position in the group by thread date and time (1 = earliest). If a backfill adds an older thread to a group, renumber that group so attempts stay in date order, and update the affected rows.
 
-**Repeat notes:** attempt 2 and above get `Repeat of <date> <HH:MM>, asked by <name> (<group> attempt <n>).` after the outcome reason, using attempt 1's date and asker. Attempt 1 gets `Asked again: <group> has <N> attempts.` (or, for a single repeat, e.g. `Asked again at 12:49 in a separate thread (Q15 attempt 2).`). When a new attempt joins a group, update attempt 1's Notes cell too, even if that row is outside the window.
+**Repeat notes:**
+- Attempt 2 and above: `Repeat of <date> <HH:MM>, asked by <name> (<group> attempt <n>).`, using attempt 1's date, time and asker.
+- Attempt 1, when there is exactly one repeat: `Asked again on <date> at <HH:MM> by <name> in a separate thread (<group> attempt 2).`
+- Attempt 1, when there are more: `Asked again: <group> has <N> attempts, latest on <date> by <name>.`
+When a new attempt joins a group, update attempt 1's Notes cell too, even if that row is outside the window.
 
 ## Step 6: Classify the outcome
 
 Only **human** activity counts. Ignore every message and reaction from the bot (`<bot ID>`). The bot adds `:eyes:` to messages it picks up; that's never a signal.
 
-**Positive signal (P):** a human 👍 anywhere in the thread:
-- a reaction named `+1` or `thumbsup` (any skin tone, e.g. `+1::skin-tone-2`) on the parent or any reply, or
-- a human reply containing 👍, `:+1:` or `:thumbsup:`.
+**Where reactions count.** A 👍 or 👎 reaction counts only when it is on **the question** (the parent message) or on **the main answer** (the message or messages used for col C). Reactions on anything else, such as progress messages, file-only messages, trailing notes or the bot's answers to later follow-up requests, don't decide the Outcome. Mention them briefly in Notes if they're present (e.g. `Also 👍 from <name> on a follow-up answer.`). A reaction can come from anyone except the bot, not only the asker.
+
+**Positive signal (P):**
+- a counted reaction named `+1` or `thumbsup` (any skin tone, e.g. `+1::skin-tone-2`), or
+- a human reply containing 👍, `:+1:` or `:thumbsup:` that refers to the answer.
 
 **Negative signal (N):** any of:
-- a human 👎: a reaction named `-1` or `thumbsdown` (any skin tone) on the parent or any reply, or a human reply containing 👎, `:-1:` or `:thumbsdown:`;
-- a human reply (not the parent question) that tags any escalation user (`<@<escalation ID>`);
-- a human reply that is negative about the bot's answer: says it's wrong, incorrect, incomplete or doesn't answer the question, corrects the bot's numbers or method, or expresses frustration with the result.
-Clarifications, follow-up instructions, requests to resume, and neutral or positive comments are not negative.
+- a counted reaction named `-1` or `thumbsdown` (any skin tone), or a human reply containing 👎, `:-1:` or `:thumbsdown:` that refers to the answer;
+- a human reply (not the parent question) that **tags an escalation user about the answer**. That means the answer is wrong, incomplete or can't be produced, the bot is missing data or documents it needs to answer, or the person asks the escalation user to check the answer. A tag about **process** doesn't count: checking that knowledge or Playbook updates uploaded, merging PRs, access or admin unrelated to this answer, or general feedback on the workflow. Record a process tag in Notes (`<Escalation name> tagged by <name> about process (not counted): '<quote>'`);
+- a human reply that is negative about the bot's answer. That means it says the answer is wrong, incorrect, incomplete or doesn't answer the question; corrects the bot's numbers or method; **questions why the bot's numbers differ from the person's own numbers** (e.g. "can you tell me why my numbers aren't matching yours?"); or expresses frustration with the result.
+Clarifications, follow-up instructions, requests for more analysis, requests to resume, and neutral or positive comments are not negative.
 
-Whenever a 👍 or 👎 reaction is present, call `slack_get_reactions` on that message to confirm at least one reactor isn't the bot and to get their name for Notes.
+Whenever a 👍 or 👎 reaction is present on a message, call `slack_get_reactions` on it to confirm at least one reactor isn't the bot and to get their name for Notes.
 
 **Outcome:**
 
@@ -244,11 +261,19 @@ Whenever a 👍 or 👎 reaction is present, call `slack_get_reactions` on that 
   - If it's `Not successful`: the Outcome is `Not successful` whatever P and N say. Notes: `Bot run timed out before answering (counted as Not successful in Config).`, then the same resume and feedback parts as above.
 - **After the bot had already answered the original request** (during a follow-up request in the thread): ignore the timeout for the Outcome and classify with the table. Add `Bot run timed out later, during a follow-up request (<short description>); the original answer was already complete.` to Notes.
 
-**Other Notes:** after the reason, add anything a reviewer would want: the repeat note (Step 5), an escalation tag that looks like it's about process rather than the answer, follow-up requests in the thread, the bot stopping to ask a clarifying question. Keep Notes to two or three short sentences and quotes under about 120 characters.
+**Order of the parts in Notes** (leave out parts that don't apply):
+1. `Manual override: …` (overridden rows only, in bold; Step 7)
+2. `Was <old outcome>.` (only when the Outcome changed in this run)
+3. The outcome reason, from the table, or the timeout sentences
+4. Reactions or tags that didn't count (process tags; reactions on other messages)
+5. The repeat note (Step 5)
+6. Anything else a reviewer would want, briefly: follow-up requests in the thread, the bot stopping to ask a clarifying question, files posted to Drive instead of Slack.
+
+Keep each part to one short sentence and quotes under about 120 characters.
 
 ## Step 7: Write to the Log
 
-- **New threads:** one `append_values` call to `'Log'!A1` with all new rows (columns A–L, J = D), oldest first. Thread ID with a leading `'`. Date as `YYYY-MM-DD`.
+- **New threads:** `append_values` to `'Log'!A1` with the new rows (columns A–L, J = D), oldest first, **in batches of at most 10 rows** so each call stays small. Thread ID, Date and Last checked with a leading `'` (Step 2.1). Build each row once and send it; don't print the full answers again elsewhere.
 - **Changed rows (not overridden):** `update_values` on `'Log'!A<row>:L<row>` with all 12 values in column order, J = D. When an Outcome changes, start Notes with the old value, e.g. `Was Unknown. Successful: 👍 from <name> on the bot's answer.`
 - **Changed rows (overridden):** write every column except D. Re-read `'Log'!D<row>` just before writing and leave it as it is.
 - **Bold "Manual override":** a plain value write clears bold text, so write an overridden row's Notes cell with `update_spreadsheet`:
@@ -266,12 +291,13 @@ If the run can't finish (a connector keeps failing, Config is invalid after the 
 
 ## Step 9: Verify and report
 
-1. `get_values` on `'Log'!A:L` again. Check:
+1. Read the Log again, **without the Answer column** to keep it small: `get_values` on `'Log'!A:B` and `'Log'!D:L`. Read `'Log'!C<row>` only for rows where you need to check an answer. Check:
    - no duplicate Thread IDs
    - every row in the window has an Outcome, Rule outcome, Question group and Attempt
    - attempts in each group run 1, 2, 3… in date order with no gaps
    - no overridden Outcome changed, and every overridden row's Notes starts with "Manual override"
    - no `#ERROR!` or `#NAME?` in column G
+   - columns A and I (and Run log A) read back as `YYYY-MM-DD` and `YYYY-MM-DD HH:MM` text, not as date numbers or single-digit hours. Rewrite any that aren't, with a leading `'`.
    - every row that existed before this run still has the Step 3 values in Date (A), Question (B), Answer (C) and Thread ID (H), unless you meant to change them. Column B must always hold question text, never a date or a number.
    If anything changed by mistake, restore the Step 3 value (column B with `updateCells` and `fields: "userEnteredValue,userEnteredFormat.numberFormat"`, which also clears a stray date format) and add it to the Run log Notes.
 2. Reply with a short summary: bot, window (and whether it was a catch-up), threads scanned, rows added, rows updated (old → new outcome), new repeats (row → group and attempt), and the window's totals by outcome. Link the sheet.
