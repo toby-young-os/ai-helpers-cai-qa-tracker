@@ -345,6 +345,7 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - The Run log row was written as text, with two-digit hours.
   - Toby approved the Sheets writes for the task.
   - *Minor:* the Notes list "rows 2, 6, 9, 10, 13, 14, 18, 19" as the re-checked Unknown rows, but rows 6 and 19 aren't Unknown (the Unknown rows are 2, 7, 9, 10, 13, 14, 17 and 18). The row numbers in the Notes look off; nothing in the Log was written. Check this on the next runs.
+- **Formatting incident (8 December):** the backfill and the first runs appended rows with `append_values`. That copied the header's dark-blue, bold format into all 21 Log rows and the Run log rows, and pushed the colour rules down to row 23 (Log) and row 5 (Run log). Repaired by hand: body formatting, dropdowns and colour rules restored to match the template, with the override's bold "Manual override" kept. The skill was changed to never append (see section 10). The template was not affected.
 - **Clean-up (8 December):**
   - The old working folder `logging-skill` was deleted; everything in it is in this repo.
   - `general-skill` pushed; Toby is merging it into `main`.
@@ -367,3 +368,4 @@ The "My bots" list and the "update all my bots" mode (section 7).
 - Formatting rules: Sheets applies only the first matching rule, so an override style with no fill blocked the colour rules. Override marking now lives in Notes, not in the Outcome colour.
 - Backfilling test-suite channels is large: about 140 threads in two weeks for Brightspeed. Estimate the size before starting.
 - Confirm each rule with the bot owner before relying on it. Timeouts, conflicting signals and duplicates each needed a decision.
+- **Never append rows to a sheet that starts empty** (found 8 December on the new Brightspeed log). `append_values` inserts rows under the last filled row and copies its formatting, so the first rows on an empty sheet copy the dark-blue, bold header. It also shifts the colour rules below the data. The general skill now writes new rows into the existing empty rows with `update_values` at an exact range, and its Step 9 checks that the colour rules start at row 2 and new rows aren't bold. The Brightspeed log was repaired by hand the same day.

@@ -16,7 +16,9 @@ Records each request made to a CAI helper bot in Slack as one row in that bot's 
 | Sheet name for each bot | `<Customer> Slack Agent Q&A Log`, matching the `<Customer> Slack Agent Performance Questionnaire` files in the same folder |
 | Tabs | `Log` (sheetId 0), `Run log` (sheetId 1), `Config` (sheetId 2) |
 
-Connectors needed: Slack (`slack_read_channel`, `slack_read_thread`, `slack_get_reactions`), Google Sheets (`get_values`, `append_values`, `update_values`, `update_spreadsheet`) and Google Drive (`search_files`). Read the `google-workspace` skill's `references/sheets.md` before the first write in a session if it is available.
+Connectors needed: Slack (`slack_read_channel`, `slack_read_thread`, `slack_get_reactions`), Google Sheets (`get_values`, `update_values`, `update_spreadsheet`) and Google Drive (`search_files`). Read the `google-workspace` skill's `references/sheets.md` before the first write in a session if it is available.
+
+**Never use `append_values` in this skill.** Appending inserts new rows directly under the last filled row and copies that row's formatting. On an empty sheet that's the header, so the new rows come out dark blue and bold. It also pushes the colour rules down below the data. Always write new rows into the existing empty rows with `update_values` at an exact range (Step 7).
 
 ## Modes
 
@@ -24,8 +26,8 @@ Work out the mode and the bot from the request. Default to **scheduled** when no
 
 | Mode | Trigger | Window of threads to scan | What it writes |
 |---|---|---|---|
-| scheduled | a scheduled task, or "update the <Customer> Q&A log" | catch-up window (Step 2) | appends new threads; re-checks every row whose Outcome is `Unknown` (and not manually overridden) and whose Date is within the Unknown re-check period; updates rows whose outcome changed |
-| sanity check | "sanity check the <Customer> log for the last X days" | today and the X−1 days before | appends any missing threads; re-classifies **every** thread in the window and updates rows whose Question, Answer, Outcome, Question group or Attempt is out of date, never changing a manually overridden Outcome; reports each change and lists overridden rows |
+| scheduled | a scheduled task, or "update the <Customer> Q&A log" | catch-up window (Step 2) | adds new threads; re-checks every row whose Outcome is `Unknown` (and not manually overridden) and whose Date is within the Unknown re-check period; updates rows whose outcome changed |
+| sanity check | "sanity check the <Customer> log for the last X days" | today and the X−1 days before | adds any missing threads; re-classifies **every** thread in the window and updates rows whose Question, Answer, Outcome, Question group or Attempt is out of date, never changing a manually overridden Outcome; reports each change and lists overridden rows |
 | backfill | "backfill the <Customer> log from YYYY-MM-DD" or "…last N days" | from the start date to today | same as sanity check. Before starting, read the channel once and report roughly how many bot threads the window holds; if it is more than about 40, say so and confirm before reading them all |
 | setup | "set up Q&A tracking for <Customer> / #channel", or "repair the <Customer> Q&A log" | — | creates (or repairs) the bot's sheet from the template, fills in Config and creates the scheduled task. See **Setup mode** below; Steps 0–9 don't apply. |
 
@@ -131,7 +133,7 @@ Count the bot threads in the channel for the last 14 days (one `slack_read_chann
 5. Config version must be `1`. If it isn't, stop and say the skill doesn't know this Config layout.
 6. Check the sheet's layout: `'Log'!A1:L1` must be `Date, Question, Answer, Outcome, Notes, Asked by, Thread link, Thread ID, Last checked, Rule outcome, Question group, Attempt`, and `'Run log'!A1:H1` must be `Run at, Status, Mode, Window, Threads scanned, Rows added, Rows updated, Notes`. If either differs, stop: the sheet wasn't made from the current template.
 
-**When a check fails, leave a trace.** If the Run log header is correct, append a Run log row with Status `failed`, the mode and the reason in Notes (e.g. `Config: Slack channel ID is empty.`) before stopping, so a failed scheduled run is visible in the sheet. If the Run log header itself is wrong, write nothing and give the reason in the reply.
+**When a check fails, leave a trace.** If the Run log header is correct, add a Run log row in the first empty row (with `update_values`, as in Step 2.4) with Status `failed`, the mode and the reason in Notes (e.g. `Config: Slack channel ID is empty.`) before stopping, so a failed scheduled run is visible in the sheet. If the Run log header itself is wrong, write nothing and give the reason in the reply.
 
 Below, `<channel>`, `<bot ID>`, `<escalation IDs>`, `<workspace>`, `<tz>` and the other settings mean the values from Config.
 
@@ -141,7 +143,7 @@ Below, `<channel>`, `<bot ID>`, `<escalation IDs>`, `<workspace>`, `<tz>` and th
    **Dates and times are written as text.** Sheets turns `2026-12-08` into a date number and `2026-12-08 09:46` into `9:46`-style values. So always send them with a leading apostrophe: `'2026-12-08`, `'2026-12-08 09:46`. This applies to Log columns A and I, and to Run log columns A and D.
 2. `get_values` on `'Run log'!A:H`.
 3. **Close unfinished runs.** Any earlier row whose Status is still `started` belongs to a run that stopped partway. For each one, write only its Status and Notes cells: Status `failed`, Notes `Did not finish; found by the run at <now>.` (keep any existing Notes text after it).
-4. **Append this run's row** with `append_values`: Run at = run time, Status = `started`, Mode, Window (if already known, as in sanity check and backfill; otherwise leave it empty and fill it in at 2.6), other cells empty. Note the row number from the reply (`updatedRange`), so Step 8 can complete it.
+4. **Add this run's row** in the first empty row of the Run log: one after the last row with a value in column A, from the read in 2.2. Write it with `update_values` on `'Run log'!A<row>:D<row>`: Run at = run time, Status = `started`, Mode, and Window if it's already known (sanity check and backfill; otherwise leave it empty and fill it in at 2.6). Remember the row number, so Step 8 can complete it.
 5. **Window:**
    - *Scheduled:* find the most recent Run log row with Status `completed` and Mode `scheduled`, `sanity check` or `backfill`. Its Window ends on some date E. Start the window on the earlier of E − 1 day (one day of overlap) and today − (Scan window − 1). If there's no completed run, use today − (Scan window − 1). If the window is longer than the Scan window, say in the summary that this run is catching up after a missed or failed run.
    - *Sanity check / backfill:* the window from the request.
@@ -273,7 +275,8 @@ Keep each part to one short sentence and quotes under about 120 characters.
 
 ## Step 7: Write to the Log
 
-- **New threads:** `append_values` to `'Log'!A1` with the new rows (columns A–L, J = D), oldest first, **in batches of at most 10 rows** so each call stays small. Thread ID, Date and Last checked with a leading `'` (Step 2.1). Build each row once and send it; don't print the full answers again elsewhere.
+- **New threads:** write them into the empty rows below the data, oldest first, with `update_values` on an exact range: from the first empty row (one after the last row with a Thread ID in column H, from the Step 3 read), e.g. `'Log'!A23:L32`. Columns A–L, J = D. Send **at most 10 rows per call** and move the start row on each time. Never use `append_values` (see the note at the top). Thread ID, Date and Last checked go in with a leading `'` (Step 2.1). Build each row once and send it; don't print the full answers again elsewhere.
+- **Running out of rows:** if the new rows would go past the sheet's last row (`get_spreadsheet` with `fields: ["sheets.properties.gridProperties.rowCount"]`), first add 500 rows with `update_spreadsheet` `appendDimension` (`sheetId`, `dimension: "ROWS"`, `length: 500`). Then copy the body format onto them from row 2 with `copyPaste` and `pasteType: "PASTE_FORMAT"`, so they match the rows above.
 - **Changed rows (not overridden):** `update_values` on `'Log'!A<row>:L<row>` with all 12 values in column order, J = D. When an Outcome changes, start Notes with the old value, e.g. `Was Unknown. Successful: 👍 from <name> on the bot's answer.`
 - **Changed rows (overridden):** write every column except D. Re-read `'Log'!D<row>` just before writing and leave it as it is.
 - **Bold "Manual override":** a plain value write clears bold text, so write an overridden row's Notes cell with `update_spreadsheet`:
@@ -298,6 +301,7 @@ If the run can't finish (a connector keeps failing, Config is invalid after the 
    - no overridden Outcome changed, and every overridden row's Notes starts with "Manual override"
    - no `#ERROR!` or `#NAME?` in column G
    - columns A and I (and Run log A) read back as `YYYY-MM-DD` and `YYYY-MM-DD HH:MM` text, not as date numbers or single-digit hours. Rewrite any that aren't, with a leading `'`.
+   - **formatting is intact.** Check with `get_spreadsheet`, `fields: ["sheets.properties.title", "sheets.conditionalFormats.ranges"]`: the three colour rules on Log column D and Run log column B must start at row 2 (`startRowIndex: 1`). Also check one row written this run (`includeGridData`, range `'Log'!D<row>`, field `sheets.data.rowData.values.effectiveFormat.textFormat.bold`): it must not be bold. If either is wrong, restore them as in setup step S6, using the template as the reference.
    - every row that existed before this run still has the Step 3 values in Date (A), Question (B), Answer (C) and Thread ID (H), unless you meant to change them. Column B must always hold question text, never a date or a number.
    If anything changed by mistake, restore the Step 3 value (column B with `updateCells` and `fields: "userEnteredValue,userEnteredFormat.numberFormat"`, which also clears a stray date format) and add it to the Run log Notes.
 2. Reply with a short summary: bot, window (and whether it was a catch-up), threads scanned, rows added, rows updated (old → new outcome), new repeats (row → group and attempt), and the window's totals by outcome. Link the sheet.
