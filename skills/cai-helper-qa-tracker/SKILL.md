@@ -1,6 +1,6 @@
 ---
 name: cai-helper-qa-tracker
-description: General Q&A tracker for any CAI helper Slack bot (Brightspeed, Astound, Cable One, Charter, TDS and others). Logs each request made to a bot into that bot's "<Customer> Slack Agent Q&A Log" Google Sheet, with date, question, answer and an outcome (Successful / Not successful / Unknown) worked out from 👍 and 👎 reactions, negative comments, escalation tags and bot timeouts; groups repeated questions and keeps reviewers' manual overrides. Every bot-specific setting is read from the sheet's Config tab. Use when a scheduled Q&A log task runs for a named bot or sheet, or when someone asks to update, sanity check or backfill the Q&A log for a named CAI helper bot or customer. Not for the older Brightspeed TEST sheet, which uses cai-bot-qa-tracker.
+description: General Q&A tracker for any CAI helper Slack bot (Brightspeed, Astound, Cable One, Charter, TDS and others). Logs each request made to a bot into that bot's "<Customer> Slack Agent Q&A Log" Google Sheet, with date, question, answer and an outcome (Successful / Not successful / Unknown) worked out from 👍 and 👎 reactions, negative comments, escalation tags and bot timeouts; groups repeated questions and keeps reviewers' manual overrides. Every bot-specific setting is read from the sheet's Config tab. Use when a scheduled Q&A log task runs for a named bot or sheet, when someone asks to set up or repair Q&A tracking for a CAI helper bot or channel, or when someone asks to update, sanity check or backfill the Q&A log for a named CAI helper bot or customer. Not for the older Brightspeed TEST sheet, which uses cai-bot-qa-tracker.
 ---
 
 # CAI helper Q&A tracker (general)
@@ -27,7 +27,83 @@ Work out the mode and the bot from the request. Default to **scheduled** when no
 | scheduled | a scheduled task, or "update the <Customer> Q&A log" | catch-up window (Step 2) | appends new threads; re-checks every row whose Outcome is `Unknown` (and not manually overridden) and whose Date is within the Unknown re-check period; updates rows whose outcome changed |
 | sanity check | "sanity check the <Customer> log for the last X days" | today and the X−1 days before | appends any missing threads; re-classifies **every** thread in the window and updates rows whose Question, Answer, Outcome, Question group or Attempt is out of date, never changing a manually overridden Outcome; reports each change and lists overridden rows |
 | backfill | "backfill the <Customer> log from YYYY-MM-DD" or "…last N days" | from the start date to today | same as sanity check. Before starting, read the channel once and report roughly how many bot threads the window holds; if it is more than about 40, say so and confirm before reading them all |
-| setup | "set up Q&A tracking for <Customer> / #channel" | — | not built yet. Say that setup mode is coming and stop. |
+| setup | "set up Q&A tracking for <Customer> / #channel", or "repair the <Customer> Q&A log" | — | creates (or repairs) the bot's sheet from the template, fills in Config and creates the scheduled task. See **Setup mode** below; Steps 0–9 don't apply. |
+
+Connector note for setup: it also uses Drive `copy_file` and `get_file_metadata`, Slack `slack_search_channels` and `slack_search_users`, and the scheduled-task tools (`create_scheduled_task`, `list_scheduled_tasks`).
+
+## Setup mode
+
+The owner runs setup themselves, so it's interactive: confirm each looked-up value with them before writing it (use the question tool when available), and never guess. Each step says what to do when something doesn't match.
+
+### S1. Work out the customer and channel
+
+1. **Customer name:** list the Drive folder (`parentId = '1N4NaHTleViGrBnalPCRgf8Hbr9AMHzbs'`, following `nextPageToken`) and read the `<Customer> Slack Agent Performance Questionnaire` titles. Use the customer's name **exactly as spelled there** (e.g. `Cable One`, `IQ Fiber`). If the customer has no questionnaire, ask the owner for the spelling.
+2. **Channel:** if the owner gave a channel name, use it. Otherwise search with `slack_search_channels` (`channel_types = public_channel,private_channel`), keywords from the customer name. The CAI channels are usually named `#cai-helper-<customer>`. Confirm the channel with the owner and note its ID.
+3. **Access:** read the channel once (`slack_read_channel`, `limit = 50`). If that fails, the owner's Slack account isn't a member. Stop and ask them to join the channel first.
+
+### S2. Check for an existing sheet
+
+Search the folder for `title contains '<Customer> Slack Agent Q&A Log'` (follow `nextPageToken`).
+- **None:** continue with S3.
+- **One:** don't create another. Switch to **repair**: check it against S5 and S6, fill in or correct only what's missing or wrong (confirming each change with the owner), check the scheduled task (S7), and report. Never clear Log or Run log rows.
+- **More than one:** stop and list them; the owner decides which to keep.
+
+### S3. Find the bot and the escalation people
+
+1. **Bot:** in the messages read in S1.3, find top-level messages that tag a user and get replies from that user. Mentions look like `<@U0C54DM6YDP|CAI Brightspeed Helper>`, which gives the bot's user ID and display name, and the bot usually adds `:eyes:` to messages it picks up. Confirm the bot name and ID with the owner.
+2. **Escalation people:** ask the owner who should be tagged when an answer is wrong (one or more people). Look each one up with `slack_search_users` and confirm the match (name, title, ID). Keep the names and IDs in the same order.
+3. **Bot owner:** the person running setup, unless they name someone else.
+4. **Time zone:** ask, offering the owner's local time zone (`date +%Z` in the shell) as the default. Store an IANA name such as `Europe/Paris`.
+5. **Timeout before answer counts as:** ask, with `Unknown` as the default and `Not successful` as the alternative. Explain briefly: Unknown matches the Brightspeed log; Not successful matches how the test questionnaires count "Timed Out".
+
+### S4. Copy the template
+
+1. `copy_file` with `fileId = 1vYL9K7rzclNLwARrfvRsXM41pyUOel04mG_PIe_mgYI`, `parentId = 1N4NaHTleViGrBnalPCRgf8Hbr9AMHzbs`, `title = <Customer> Slack Agent Q&A Log`.
+2. Check the reply: the title must match and `parentId` must be the folder. If the copy landed somewhere else (Drive puts it in the owner's My Drive when they can't write to the folder), say so, give the link, and ask the owner to get edit access to the folder. Don't move it yourself: Drive may refuse, and the owner should fix the access. Keep going with setup only if the owner agrees to use the copy where it is for now.
+3. Note the new sheet's ID and link.
+
+### S5. Fill in Config
+
+1. `get_values` on `'Config'!A:B` of the new sheet, and map each setting name to its row.
+2. Write each value into its own cell (`'Config'!B<row>`), one cell per setting, leaving rows you don't change alone:
+   - Customer name (S1.1), Bot name and Bot user ID (S3.1)
+   - Slack channel name and ID (S1.2)
+   - Escalation user(s) and Escalation user ID(s), comma-separated in the same order (S3.2)
+   - Bot owner (S3.3), Time zone (S3.4), Timeout before answer counts as (S3.5)
+   - Leave the other defaults unless the owner asks to change them.
+   Prefix any value that starts with `=`, `+`, `-` or `@` with `'`.
+3. Read `'Config'!A:B` back. Every required setting must be filled in and must match what you wrote.
+
+### S6. Check the sheet
+
+- The tabs are `Log`, `Run log` and `Config`.
+- The Log and Run log headers match Step 1.6.
+- Log has the three Outcome colour rules on column D, and Run log has the three Status colour rules on column B (`get_spreadsheet` with `fields: ["sheets.properties.title", "sheets.conditionalFormats.booleanRule.condition"]`).
+
+If anything is missing (most likely in repair), restore it to match the template rather than inventing new formatting. Read the template's settings for reference if needed.
+
+### S7. Create the scheduled task
+
+1. Task ID: `cai-qa-log-<customer>`, in lower case with spaces turned into hyphens (e.g. `cai-qa-log-cable-one`). Check `list_scheduled_tasks` first. If a task for this sheet already exists, don't create a second one; report it instead.
+2. Schedule: every two days, at a time the owner picks when their computer is normally on and awake. If they have no preference, offer a time outside 15:00–18:00 local, e.g. `cronExpression: "0 14 */2 * *"`.
+3. Title: `<Customer> – Q&A log update`. Description: `Every two days, log new <Bot name> threads to the <Customer> Slack Agent Q&A Log and re-check Unknown outcomes.`
+4. Prompt (self-contained, because each run starts fresh):
+   `Run the cai-helper-qa-tracker skill in scheduled mode for the <Customer> bot, using the Q&A log sheet <sheet ID> (<link>). Follow the skill exactly. All bot settings are in the sheet's Config tab. Finish with the skill's short summary.`
+5. Write the task ID into `'Config'!B<Scheduled task ID row>`.
+
+### S8. Offer a backfill
+
+Count the bot threads in the channel for the last 14 days (one `slack_read_channel` pass, following `cursor`, without reading the threads). Tell the owner the count, and offer a backfill over a period they choose. Over about 40 threads, warn that it takes a while and uses a lot of tokens. Run the backfill only if they say yes, using backfill mode (Steps 0–9) on the new sheet.
+
+### S9. Approve the writes and report
+
+1. Tell the owner, clearly and as the last action item: **open the new task under Scheduled in the sidebar, click "Run now" once, and choose "always allow" for the Google Sheets writes.** Without this, unattended runs stop at the first write.
+2. Reply with a short summary:
+   - the sheet link and whether it's in the testing-suite folder
+   - the Config values filled in
+   - the task ID and schedule
+   - the backfill result, if one was run
+   - anything the owner still needs to do: folder access, joining the channel, approving the writes
 
 ## Step 0: Find the bot's sheet
 

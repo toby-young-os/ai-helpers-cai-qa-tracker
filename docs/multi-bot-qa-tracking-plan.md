@@ -275,6 +275,18 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - the timeout setting
   - checks on Config and the sheet layout that leave a `failed` row in the Run log
   Setup mode is a placeholder. The skill is not saved to the Claude account yet, so nothing live has changed.
+- **Phase 1, step 2 (8 December):** setup mode written, in nine steps:
+  - S1: customer name spelled as in the questionnaire files, the channel, and a check that the owner can read it
+  - S2: if a sheet already exists, switch to repair mode instead of creating a duplicate
+  - S3: find the bot and the escalation people, and confirm the time zone and timeout setting
+  - S4: copy the template into the folder, checking where the copy landed
+  - S5: fill in Config cell by cell and read it back
+  - S6: check the tabs, headers and colour rules
+  - S7: create the scheduled task `cai-qa-log-<customer>` and record its ID in Config
+  - S8: offer a backfill, with a thread count first
+  - S9: ask the owner to "Run now" and approve the Sheets writes
+  Not tested yet.
+- **Note for the Phase 2 test:** running setup for Brightspeed creates a second scheduled task (`cai-qa-log-brightspeed`) next to the existing `cai-bot-qa-tracker-run`. Both read the same channel but write to different sheets, so running them side by side for a few days is a useful comparison. Retire the old task at the Phase 4 switch-over.
 
 ### Points to decide
 
