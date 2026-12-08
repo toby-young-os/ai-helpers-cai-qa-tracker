@@ -349,6 +349,23 @@ The "My bots" list and the "update all my bots" mode (section 7).
 - **Override handling (8 December):**
   - Every run, including scheduled ones, now records new manual overrides straight away: it adds the bold "Manual override" note to any row where Outcome ≠ Rule outcome and the Notes don't say so yet, without reading Slack.
   - When a later re-check makes the rules agree with an override, the note becomes plain "Earlier manual override; rules now agree.".
+- **Sharing and protection (8 December):**
+  - The Brightspeed log is shared with Melissa, Emily and Julia as editors. Kyle, Jacky, Phillip and Teodora already had edit access through the folder.
+  - Protected ranges are added to the Brightspeed log and the template: Config locked to Toby, Log warning-only except column D (Outcome), Run log warning-only.
+  - Copies made by setup keep these protections. The person who runs setup owns their copy, so they can still edit Config, and Toby stays on Config's allowed list as maintainer.
+  - The skill doesn't check protections in setup S6 yet; worth adding when the skill is next updated.
+- **Next bots: TDS and Astound (agreed 8 December; to set up after a clean Brightspeed run on 9 December):**
+  - **Owner:** Teodora Filip, recorded as Bot owner in each Config.
+  - **Runs:** on **Toby's** machine, so Toby runs the full setup, including the scheduled tasks, and the runs read Slack as Toby. Teodora doesn't need the skill installed.
+  - **Escalation person:** Jacky Cheng (`jacky.cheng`, Slack ID `UMR6YBT52`) for both.
+  - **Timeout before answer counts as:** Unknown.
+  - **Backfill:** none. Logging starts with the first scheduled run.
+  - **Channels:**
+    - TDS: `#cai-helper-tds`, `C0C4XQ9M5BP`
+    - Astound: `#cai-helper-astound`, `C0C52Q8UXS6`
+    Check the bot user IDs during setup.
+  - **Proposed run times** (staggered on Toby's machine): TDS 13:00, Astound 13:30, every 2 days. Brightspeed stays at 14:30, and the old task at 14:00 until it's retired.
+  - **Sheets:** `TDS Slack Agent Q&A Log` and `Astound Slack Agent Q&A Log`, spelled as in the questionnaire names. After setup, share them with Teodora, and Jacky if wanted, and check the protections came across from the template.
 - **Clean-up (8 December):**
   - The old working folder `logging-skill` was deleted; everything in it is in this repo.
   - `general-skill` pushed; Toby is merging it into `main`.

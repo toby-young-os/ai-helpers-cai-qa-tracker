@@ -22,6 +22,11 @@ Each row records the reason in Notes. Repeated questions are grouped, and review
 | Scheduled task | `cai-qa-log-brightspeed`, 14:30 every 2 days | `cai-bot-qa-tracker-run`, 14:00 every 2 days |
 | Brightspeed log | [Brightspeed Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/130iGl2RfAXYPcix6dyST30qocD2JF_xOnDlGNCeP-cM/edit), in the `ai-helper-cai-testing-suite` Drive folder | TEST sheet `1iKzDei87ablDnxZgQ0JIy-PAAhmZA4hYHwysMIvqcdc` |
 
+- **Protection** (on the Brightspeed log and the template, so every new sheet gets it):
+  - **Config tab:** locked to the sheet's owner (and Toby).
+  - **Log tab:** warning-only on every column except Outcome (D), which reviewers can change freely to override.
+  - **Run log tab:** warning-only.
+  "Warning-only" shows a confirmation pop-up before an edit but doesn't block it. The skill's runs write as the owner and aren't affected.
 - **Template:** [Generic CAI Team Slack Agent Q&A Log](https://docs.google.com/spreadsheets/d/1vYL9K7rzclNLwARrfvRsXM41pyUOel04mG_PIe_mgYI/edit), in the same Drive folder. Setup mode copies it for each bot. Don't edit it except to change the template on purpose.
 - **Bots on the general skill:** Brightspeed. A second pilot bot is still to be chosen.
 

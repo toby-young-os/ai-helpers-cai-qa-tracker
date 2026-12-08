@@ -11,3 +11,11 @@
 *.log
 tmp/
 temp/
+
+# Emacs backup, auto-save and lock files
+*~
+\#*\#
+.#*
+
+# Local drafts not meant for the repo
+slack-message.md
