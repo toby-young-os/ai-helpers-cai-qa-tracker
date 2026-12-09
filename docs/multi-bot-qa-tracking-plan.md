@@ -5,6 +5,13 @@ A plan to extend the CAI Brightspeed Helper Q&A tracker to every CAI helper bot,
 ## Status (9 December 2026)
 
 - **9 December:** both scheduled runs completed cleanly; reaction and Last checked rules updated (section 9, "Scheduled runs of 9 December"). TDS and Astound setup can go ahead.
+- **Switch-over plan (Phase 4) — ask Toby before doing any of it.** After the 11 December run, check that row 25 became Successful under the new reaction rule and that Last checked was updated on checked rows. If that's clean, *propose* retiring the old skill, and only go ahead once Toby says yes:
+  1. Delete the scheduled task `cai-bot-qa-tracker-run`.
+  2. Remove the `cai-bot-qa-tracker` skill from Toby's Claude account.
+  3. Delete `skills/cai-bot-qa-tracker/` from the repo (git history keeps it).
+  4. Archive or trash the TEST sheet `1iKzDei87ablDnxZgQ0JIy-PAAhmZA4hYHwysMIvqcdc`.
+  5. Remove "Not for the older Brightspeed TEST sheet…" from the general skill's description, re-save the skill, and update the README and this plan.
+  The skill shared with Teodora is only `cai-helper-qa-tracker`; she never needs the old one.
 
 - **General skill `cai-helper-qa-tracker`:** built, saved to Toby's account; branch `general-skill` is being merged into `main`. Phases 1 and 2 of section 9 are done.
 - **Brightspeed on the general skill:**
