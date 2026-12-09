@@ -2,7 +2,16 @@
 
 A plan to extend the CAI Brightspeed Helper Q&A tracker to every CAI helper bot, so that each bot owner can set up and run logging for their own bot.
 
-## Status (8 December 2026)
+## Status (9 December 2026)
+
+- **9 December:** both scheduled runs completed cleanly; reaction and Last checked rules updated (section 9, "Scheduled runs of 9 December"). TDS and Astound setup can go ahead.
+- **Switch-over plan (Phase 4) — ask Toby before doing any of it.** After the 11 December run, check that row 25 became Successful under the new reaction rule and that Last checked was updated on checked rows. If that's clean, *propose* retiring the old skill, and only go ahead once Toby says yes:
+  1. Delete the scheduled task `cai-bot-qa-tracker-run`.
+  2. Remove the `cai-bot-qa-tracker` skill from Toby's Claude account.
+  3. Delete `skills/cai-bot-qa-tracker/` from the repo (git history keeps it).
+  4. Archive or trash the TEST sheet `1iKzDei87ablDnxZgQ0JIy-PAAhmZA4hYHwysMIvqcdc`.
+  5. Remove "Not for the older Brightspeed TEST sheet…" from the general skill's description, re-save the skill, and update the README and this plan.
+  The skill shared with Teodora is only `cai-helper-qa-tracker`; she never needs the old one.
 
 - **General skill `cai-helper-qa-tracker`:** built, saved to Toby's account; branch `general-skill` is being merged into `main`. Phases 1 and 2 of section 9 are done.
 - **Brightspeed on the general skill:**
@@ -369,11 +378,17 @@ The "My bots" list and the "update all my bots" mode (section 7).
 - **Clean-up (8 December):**
   - The old working folder `logging-skill` was deleted; everything in it is in this repo.
   - `general-skill` pushed; Toby is merging it into `main`.
+- **Scheduled runs of 9 December (both skills, unattended):**
+  - Both completed. They found the same 4 new threads (G17–G20) and agreed on them except row 25. Formatting stayed intact (no appended rows, colour rules in place, dates as text).
+  - **Row 17 (G11):** the new skill recorded a new manual override (Unknown → Successful). Toby confirmed he set it. This is evidence on the follow-up comment question below: Melissa's "numbers aren't matching" comment was on a follow-up, and Toby judged the main answer Successful.
+  - **Row 25 (G19):** Julia, the asker, gave a 👍 on the bot's slide preview image, posted just before the main answer. The old skill counted it (Successful); the new one didn't (Unknown), because of decision B. **Decision (9 December):** reactions count on every bot message that delivers the first answer, posted before the first human reply (preview images, files, SQL or links, trailing notes), but still not on progress messages or answers to follow-ups. The next scheduled run re-checks row 25 and should change it to Successful.
+  - **Last checked:** runs only updated col I on rows they changed. **Decision (9 December):** every row a run checks against Slack gets Last checked updated, even if unchanged.
+  - Both decisions are in the skill.
 - **Note for the Phase 2 test:** running setup for Brightspeed creates a second scheduled task (`cai-qa-log-brightspeed`) next to the existing `cai-bot-qa-tracker-run`. Both read the same channel but write to different sheets, so running them side by side for a few days is a useful comparison. Retire the old task at the Phase 4 switch-over.
 
 ### Points to decide
 
-- **Follow-up comments:** do negative comments about follow-up answers (not the original answer) count? See row 17 under Phase 2.
+- **Follow-up comments:** do negative comments about follow-up answers (not the original answer) count? See row 17 under Phase 2. On 9 December Toby overrode row 17 to Successful, which suggests they shouldn't; not yet a rule.
 - **Timeouts:** the questionnaires' dashboard counts "Timed Out" as a fail, but the Q&A log treats a timeout before the answer as Unknown. Should the two be consistent? The value is a per-bot Config setting (Brightspeed: Unknown); Toby is checking which value to use.
 - **Links to the questionnaire:** should test-suite rows (tags like `Q1A1`) link to the matching question in that customer's questionnaire, so manual test results and the bot log can be compared?
 - **Other reactions:** should other reactions count, such as ✅ / ❌?

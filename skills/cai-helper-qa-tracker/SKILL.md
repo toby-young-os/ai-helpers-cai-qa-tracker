@@ -163,7 +163,7 @@ Below, `<channel>`, `<bot ID>`, `<escalation IDs>`, `<workspace>`, `<tz>` and th
 | F | Asked by | display name of the person who started the thread |
 | G | Thread link | `=HYPERLINK("<permalink>","Open thread")` |
 | H | Thread ID | parent message `ts`, stored as text |
-| I | Last checked | `YYYY-MM-DD HH:MM` of the run that last wrote the row |
+| I | Last checked | `YYYY-MM-DD HH:MM` of the last run that checked the row against Slack (or recorded an override on it), whether or not anything changed |
 | J | Rule outcome | the outcome the rules in Step 6 gave on the last run; written only by this skill |
 | K | Question group | ID shared by every row that asks the same question (Step 5) |
 | L | Attempt | 1, 2, 3… in date order within the question group |
@@ -240,7 +240,7 @@ When a new attempt joins a group, update attempt 1's Notes cell too, even if tha
 
 Only **human** activity counts. Ignore every message and reaction from the bot (`<bot ID>`). The bot adds `:eyes:` to messages it picks up; that's never a signal.
 
-**Where reactions count.** A 👍 or 👎 reaction counts only when it is on **the question** (the parent message) or on **the main answer** (the message or messages used for col C). Reactions on anything else, such as progress messages, file-only messages, trailing notes or the bot's answers to later follow-up requests, don't decide the Outcome. Mention them briefly in Notes if they're present (e.g. `Also 👍 from <name> on a follow-up answer.`). A reaction can come from anyone except the bot, not only the asker.
+**Where reactions count.** A 👍 or 👎 reaction counts only when it is on **the question** (the parent message) or on **the first answer**. The first answer is the main answer (the message or messages used for col C) plus every other bot message that delivers it and was posted **before the first human reply** in the thread: preview images, file-only messages, SQL or links messages and trailing notes (e.g. a 👍 on the slide preview image counts). Reactions on anything else don't decide the Outcome: progress messages ("On it", "Quick update", …) and the bot's messages after the first human reply, including its answers to later follow-up requests. Mention them briefly in Notes if they're present (e.g. `Also 👍 from <name> on a follow-up answer.`). A reaction can come from anyone except the bot, not only the asker.
 
 **Positive signal (P):**
 - a counted reaction named `+1` or `thumbsup` (any skin tone, e.g. `+1::skin-tone-2`), or
@@ -290,7 +290,7 @@ Keep each part to one short sentence and quotes under about 120 characters.
   `{"updateCells": {"start": {"sheetId": 0, "rowIndex": <row-1>, "columnIndex": 4}, "rows": [{"values": [{"userEnteredValue": {"stringValue": "Manual override: …"}, "textFormatRuns": [{"startIndex": 0, "format": {"bold": true}}, {"startIndex": 15, "format": {"bold": false}}]}]}], "fields": "userEnteredValue,textFormatRuns"}}`
   and write that row's other columns on ranges that skip D and E (`'Log'!A<row>:C<row>` and `'Log'!F<row>:L<row>`). If a reviewer removes an override (D set back to equal J), rewrite Notes as plain text without the "Manual override" sentence. If the rules come to agree with an override, follow "When the rules come to agree with an override" in Step 3.
 - **Write only the cells you mean to change.** When only some cells of an existing row change (an "Asked again" note, Last checked), write just those cells, e.g. `'Log'!E<row>`. Never write a partial row into a range starting at column A. Before every `update_values`, check that the range's first column matches the first value and that there's one value per column.
-- Rows checked but unchanged: updating Last checked (col I) is optional.
+- **Rows checked but unchanged:** always update Last checked. Every existing row whose thread this run read from Slack (logged threads in the window and re-checked Unknown rows) gets the run time in col I, even if nothing else changed. A Last-checked-only write doesn't count in Rows updated. Write only col I, e.g. `'Log'!I<row>` with `'<run time>`; rows next to each other can go in one range such as `'Log'!I20:I22`, but only if every row in the range was checked.
 - Never delete rows. If a logged thread no longer exists in Slack, leave the row and mention it in the Run log Notes.
 
 ## Step 8: Complete the Run log entry
