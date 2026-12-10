@@ -39,7 +39,9 @@ In Claude (Cowork), ask: *"Use the cai-helper-qa-tracker skill to set up Q&A tra
 - membership of the bot's Slack channel
 - edit access to the `ai-helper-cai-testing-suite` folder
 
-Setup asks a few questions, then creates the sheet and the scheduled task. **Finish by opening the new task under Scheduled, clicking "Run now" once and choosing "always allow" for the Google Sheets writes.** Without that, unattended runs stop at the first write.
+Setup asks a few questions, then creates the sheet, checks its formatting and protections against the template, and creates the scheduled task. **Finish by opening the new task under Scheduled, clicking "Run now" once and choosing "always allow" for the Google Sheets writes.** Without that, unattended runs stop at the first write.
+
+**Setting up for someone else.** The scheduled runs read Slack as whoever runs them, so they should run on the bot owner's machine. To create the sheet for an owner, ask *"Use the cai-helper-qa-tracker skill to set up Q&A tracking for <Customer> for <owner>"*. This creates and checks the sheet, shares it with the owner and unlocks Config for them, but doesn't create a scheduled task. The owner then runs *"…repair the <Customer> Q&A log"* on their own machine, which creates the task there. See `docs/owner-handover.md`.
 
 ## Updating a skill
 

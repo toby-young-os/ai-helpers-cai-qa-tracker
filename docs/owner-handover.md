@@ -6,10 +6,18 @@ Use this when one person (e.g. Toby) creates a bot's Q&A log sheet, and the bot'
 
 For each bot:
 
-1. **Create the sheet.** Run the `cai-helper-qa-tracker` skill's setup mode for the bot, but **stop before step S7**: don't create a scheduled task. Setup creates `<Customer> Slack Agent Q&A Log` in the `ai-helper-cai-testing-suite` folder and fills in Config. Set **Bot owner** to the owner's name.
-2. **Share the sheet** with the owner as **Editor**.
-3. **Unlock Config for the owner.** The Config tab is protected, so add the owner to its editors (Data › Protect sheets and ranges › Config › add their email). Without this, their setup run can't record its task ID.
-4. **Give them the skill** `cai-helper-qa-tracker`, in either of two ways:
+1. **Create the sheet with "setup for another owner".** In Cowork, ask:
+   > Use the cai-helper-qa-tracker skill to set up Q&A tracking for TDS for Teodora Filip.
+
+   The skill runs setup without creating a scheduled task (steps S1–S6, then S7H). It:
+   - creates `<Customer> Slack Agent Q&A Log` in the `ai-helper-cai-testing-suite` folder and fills in Config, with **Bot owner** set to the owner
+   - checks the sheet's formatting and protections against the template
+   - adds the owner to the Config protection, so their repair run can record its task ID
+   - shares the sheet with the owner as **Editor**
+   - ends with a summary, including the owner's next steps ready to paste
+
+   If it reports a protection or sharing change it couldn't make, do it by hand (for Config: Data › Protect sheets and ranges › Config › add their email).
+2. **Give them the skill** `cai-helper-qa-tracker`, in either of two ways:
    - Share it from your Claude account, if your organisation allows sharing skills.
    - Have them save it themselves: they open `skills/cai-helper-qa-tracker/SKILL.md` from the repo (they need access to it) and ask Claude: *"Save this file as a skill."*
 
@@ -18,7 +26,7 @@ For each bot:
 **You need:**
 
 - the Claude desktop app with Cowork
-- the `cai-helper-qa-tracker` skill in your account (see Part 1, step 4)
+- the `cai-helper-qa-tracker` skill in your account (see Part 1, step 2)
 - the **Slack** connector (signed in as yourself), plus **Google Sheets** and **Google Drive**
 - membership of each bot's Slack channel (e.g. `#cai-helper-tds`, `#cai-helper-astound`)
 - edit access to each bot's Q&A log sheet, including its Config tab
