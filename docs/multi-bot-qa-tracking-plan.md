@@ -362,10 +362,14 @@ The "My bots" list and the "update all my bots" mode (section 7).
   - The Brightspeed log is shared with Melissa, Emily and Julia as editors. Kyle, Jacky, Phillip and Teodora already had edit access through the folder.
   - Protected ranges are added to the Brightspeed log and the template: Config locked to Toby, Log warning-only except column D (Outcome), Run log warning-only.
   - Copies made by setup keep these protections. The person who runs setup owns their copy, so they can still edit Config, and Toby stays on Config's allowed list as maintainer.
-  - The skill doesn't check protections in setup S6 yet; worth adding when the skill is next updated.
+  - ~~The skill doesn't check protections in setup S6 yet.~~ Done on 10 December (see "Setup for another owner" below).
+- **Setup for another owner (10 December, branch `setup-handover`):**
+  - Setup S6 now checks protections against the template (Config locked to the maintainer plus the bot owner; Log warning-only except column D; Run log warning-only) and restores what's missing. If the person running it can't change protections, it reports instead of stopping.
+  - New way to run setup, "set up Q&A tracking for <Customer> for <owner>": steps S1–S6, then S7H, which shares the sheet with the owner and unlocks Config for them, without creating a scheduled task. The owner's "repair" run then creates the task on their machine.
+  - Used for TDS and Astound (owner Teodora), once the re-saved skill has passed its security scan.
 - **Next bots: TDS and Astound (agreed 8 December; to set up after a clean Brightspeed run on 9 December):**
   - **Owner:** Teodora Filip, recorded as Bot owner in each Config.
-  - **Runs:** on **Teodora's** machine (corrected 8 December). Toby creates the sheets (setup up to S6, no task), shares them with her, adds her to the Config protection and gives her the skill. Teodora then runs "repair" for each bot, which creates the scheduled task on her machine, and approves it with "Run now". See `docs/owner-handover.md`.
+  - **Runs:** on **Teodora's** machine (corrected 8 December). Toby creates the sheets with "setup for another owner" (no task; the skill shares them with her and adds her to the Config protection) and gives her the skill. Teodora then runs "repair" for each bot, which creates the scheduled task on her machine, and approves it with "Run now". See `docs/owner-handover.md`.
   - **Escalation person:** Jacky Cheng (`jacky.cheng`, Slack ID `UMR6YBT52`) for both.
   - **Timeout before answer counts as:** Unknown.
   - **Backfill:** none. Logging starts with the first scheduled run.

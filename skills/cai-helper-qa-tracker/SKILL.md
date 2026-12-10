@@ -1,6 +1,6 @@
 ---
 name: cai-helper-qa-tracker
-description: General Q&A tracker for any CAI helper Slack bot (Brightspeed, Astound, Cable One, Charter, TDS and others). Logs each request made to a bot into that bot's "[Customer] Slack Agent Q&A Log" Google Sheet, with date, question, answer and an outcome (Successful / Not successful / Unknown) worked out from 👍 and 👎 reactions, negative comments, escalation tags and bot timeouts; groups repeated questions and keeps reviewers' manual overrides. Every bot-specific setting is read from the sheet's Config tab. Use when a scheduled Q&A log task runs for a named bot or sheet, when someone asks to set up or repair Q&A tracking for a CAI helper bot or channel, or when someone asks to update, sanity check or backfill the Q&A log for a named CAI helper bot or customer. Not for the older Brightspeed TEST sheet, which uses cai-bot-qa-tracker.
+description: General Q&A tracker for any CAI helper Slack bot (Brightspeed, Astound, Cable One, Charter, TDS and others). Logs each request made to a bot into that bot's "[Customer] Slack Agent Q&A Log" Google Sheet, with date, question, answer and an outcome (Successful / Not successful / Unknown) worked out from 👍 and 👎 reactions, negative comments, escalation tags and bot timeouts; groups repeated questions and keeps reviewers' manual overrides. Every bot-specific setting is read from the sheet's Config tab. Use when a scheduled Q&A log task runs for a named bot or sheet, when someone asks to set up or repair Q&A tracking for a CAI helper bot or channel (including setting it up for another bot owner to run), or when someone asks to update, sanity check or backfill the Q&A log for a named CAI helper bot or customer. Not for the older Brightspeed TEST sheet, which uses cai-bot-qa-tracker.
 ---
 
 # CAI helper Q&A tracker (general)
@@ -30,12 +30,17 @@ Work out the mode and the bot from the request. Default to **scheduled** when no
 | sanity check | "sanity check the <Customer> log for the last X days" | today and the X−1 days before | adds any missing threads; re-classifies **every** thread in the window and updates rows whose Question, Answer, Outcome, Question group or Attempt is out of date, never changing a manually overridden Outcome; reports each change and lists overridden rows |
 | backfill | "backfill the <Customer> log from YYYY-MM-DD" or "…last N days" | from the start date to today | same as sanity check. Before starting, read the channel once and report roughly how many bot threads the window holds; if it is more than about 40, say so and confirm before reading them all |
 | setup | "set up Q&A tracking for <Customer> / #channel", or "repair the <Customer> Q&A log" | — | creates (or repairs) the bot's sheet from the template, fills in Config and creates the scheduled task. See **Setup mode** below; Steps 0–9 don't apply. |
+| setup for another owner | "set up Q&A tracking for <Customer> for <owner>", "prepare the <Customer> Q&A log for <owner>", or "…to hand over to <owner>" | — | like setup, but **doesn't create a scheduled task**: the bot owner runs the scheduled updates on their own machine. Shares the sheet with the owner and unlocks Config for them (S7H), then tells the owner to run "repair". |
 
-Connector note for setup: it also uses Drive `copy_file` and `get_file_metadata`, Slack `slack_search_channels` and `slack_search_users`, and the scheduled-task tools (`create_scheduled_task`, `list_scheduled_tasks`).
+Connector note for setup: it also uses Drive `copy_file`, `get_file_metadata` and `share_file`, Slack `slack_search_channels`, `slack_search_users` and `slack_read_user_profile`, and the scheduled-task tools (`create_scheduled_task`, `list_scheduled_tasks`).
 
 ## Setup mode
 
-The owner runs setup themselves, so it's interactive: confirm each looked-up value with them before writing it (use the question tool when available), and never guess. Each step says what to do when something doesn't match.
+Setup is interactive: confirm each looked-up value with the person running it before writing it (use the question tool when available), and never guess. Each step says what to do when something doesn't match.
+
+There are two ways to run it:
+- **Normal setup:** the bot owner runs it themselves. Steps S1–S9.
+- **Setup for another owner:** someone (e.g. a maintainer) creates the sheet for a bot owner who will run the scheduled updates on their own machine, because the runs read Slack as whoever runs them. Steps S1–S6, then **S7H** instead of S7–S9. No scheduled task is created. The owner then runs **repair** on their own machine, which checks the sheet and creates the task there.
 
 ### S1. Work out the customer and channel
 
@@ -47,15 +52,17 @@ The owner runs setup themselves, so it's interactive: confirm each looked-up val
 
 Search the folder for `title contains '<Customer> Slack Agent Q&A Log'` (follow `nextPageToken`), then **keep only files whose title is exactly** `<Customer> Slack Agent Q&A Log`. Drive's "contains" match is loose and also returns the questionnaire.
 - **None:** continue with S3.
-- **One:** don't create another. Switch to **repair**: check it against S5 and S6, fill in or correct only what's missing or wrong (confirming each change with the owner), check the scheduled task (S7), and report. Never clear Log or Run log rows.
+- **One:** don't create another. Switch to **repair**: check it against S5 and S6 (including protections), fill in or correct only what's missing or wrong (confirming each change with the owner), check the scheduled task (S7), and report. Never clear Log or Run log rows.
+  - **Repair by the bot owner after a hand-over** (the sheet was made with setup for another owner, so Scheduled task ID is empty): check that the person running repair is the Bot owner in Config (if not, ask before going on). Then create the scheduled task on their machine (S7) and finish with S9, including "Run now" and "always allow". Skip S8 unless they ask for a backfill.
+  - In setup for another owner, finding an existing sheet means S7H applies to it: check it, then share and unlock it for the owner.
 - **More than one:** stop and list them; the owner decides which to keep.
 
 ### S3. Find the bot and the escalation people
 
 1. **Bot:** in the messages read in S1.3, find top-level messages that tag a user and get replies from that user. Mentions look like `<@U0C54DM6YDP|CAI Brightspeed Helper>`, which gives the bot's user ID and display name, and the bot usually adds `:eyes:` to messages it picks up. Confirm the bot name and ID with the owner.
 2. **Escalation people:** ask the owner who should be tagged when an answer is wrong (one or more people). Look each one up with `slack_search_users` and confirm the match (name, title, ID). Keep the names and IDs in the same order.
-3. **Bot owner:** the person running setup, unless they name someone else.
-4. **Time zone:** ask, offering the owner's local time zone (`date +%Z` in the shell) as the default. Store an IANA name such as `Europe/Paris`.
+3. **Bot owner:** the person running setup, unless they name someone else. In setup for another owner, it's the named owner: look them up with `slack_search_users`, get their email (from the result or `slack_read_user_profile`) and confirm both name and email. The email is needed in S6 and S7H.
+4. **Time zone:** ask, offering the owner's local time zone (`date +%Z` in the shell) as the default. Store an IANA name such as `Europe/Paris`. In setup for another owner, it's the **owner's** time zone, not that of the person running setup; ask for it.
 5. **Timeout before answer counts as:** ask, with `Unknown` as the default and `Not successful` as the alternative. Explain briefly: Unknown matches the Brightspeed log; Not successful matches how the test questionnaires count "Timed Out".
 
 ### S4. Copy the template
@@ -81,8 +88,43 @@ Search the folder for `title contains '<Customer> Slack Agent Q&A Log'` (follow 
 - The tabs are `Log`, `Run log` and `Config`.
 - The Log and Run log headers match Step 1.6.
 - Log has the three Outcome colour rules on column D, and Run log has the three Status colour rules on column B (`get_spreadsheet` with `fields: ["sheets.properties.title", "sheets.conditionalFormats.booleanRule.condition"]`).
+- **Protections** (`get_spreadsheet` with `fields: ["sheets.properties.title", "sheets.protectedRanges"]`, on both the bot's sheet and the template). The sheet must have these, matching the template:
+
+  | Tab | Protected range | Type | Editors |
+  |---|---|---|---|
+  | Config | the whole tab | **locked** (not warning-only) | the template's Config editors (the maintainer) **plus the bot owner's email** |
+  | Log | columns A–C (`startColumnIndex 0`, `endColumnIndex 3`, all rows) | warning-only | any |
+  | Log | columns E–L (`startColumnIndex 4`, `endColumnIndex 12`, all rows) | warning-only | any |
+  | Log | header cell D1 (`startRowIndex 0`, `endRowIndex 1`, `startColumnIndex 3`, `endColumnIndex 4`) | warning-only | any |
+  | Run log | the whole tab | warning-only | any |
+
+  Column D below the header (Outcome) must **not** be protected, so reviewers can override outcomes. Warning-only ranges show a confirmation pop-up but don't block anyone; their editor list doesn't matter.
 
 If anything is missing (most likely in repair), restore it to match the template rather than inventing new formatting. Read the template's settings for reference if needed.
+
+**Restoring protections** with `update_spreadsheet`:
+- A missing range: `addProtectedRange` with the same `range` (with this sheet's `sheetId`), `description` and `warningOnly` as the template's. For Config, set `editors.users` to the template's Config editors plus the bot owner's email.
+- Config exists but the bot owner isn't an editor: `updateProtectedRange` with the range's `protectedRangeId`, `editors.users` = the current editors plus the owner's email, and `fields: "editors"`. Always send the full list; it replaces the old one.
+- A protection on column D below the header, or Config set to warning-only: fix it to match the table (`deleteProtectedRange` or `updateProtectedRange`).
+- If Sheets refuses a protection change (only the file owner and a range's own editors can change it, so this can happen in repair run by the bot owner), don't stop. Report exactly what's missing or wrong and ask the person who created the sheet to fix it. Carry on with the rest of setup.
+
+### S7H. Hand over to the bot owner (setup for another owner only)
+
+Do this instead of S7–S9. Don't create a scheduled task, and leave Config's Scheduled task ID empty: the owner's repair run fills it in.
+
+1. **Share the sheet** with the owner as editor: Drive `share_file` with the owner's email and role `writer`. If they already have edit access (e.g. through the folder), say so and skip. If Drive refuses, give the person running setup the link and ask them to share it by hand.
+2. **Config protection:** check again that the owner's email is among the Config editors (S6). Without it, their repair run can't write the task ID.
+3. **Backfill:** only if the person running setup asks for one; then run S8 as normal. Otherwise logging starts with the owner's first scheduled run.
+4. **Reply** with a short summary:
+   - the sheet link, and that it's in the testing-suite folder
+   - the Config values filled in (Bot owner = the owner)
+   - the protection and sharing results, including anything that couldn't be fixed
+   - what the owner does next, ready to paste to them:
+     - get the `cai-helper-qa-tracker` skill (shared from the maintainer's Claude account), the Slack, Google Sheets and Google Drive connectors, and membership of the bot's channel
+     - in a new Cowork task, ask: *"Use the cai-helper-qa-tracker skill to repair the <Customer> Q&A log."*
+     - when asked, pick a run time when their computer is usually on, outside 15:00–18:00
+     - open the new task under Scheduled, click **Run now** once and choose **"always allow"** for the Google Sheets and Slack tools
+     - check that the sheet's Run log shows a **completed** row
 
 ### S7. Create the scheduled task
 
